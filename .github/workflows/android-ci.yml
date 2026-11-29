@@ -38,19 +38,19 @@ jobs:
                             f"pax={m.pax_headers}", flush=True)
                   members = archive.getmembers()
                   def normalized_name(member):
-              return member.name.removeprefix("./").rstrip("/")
-          modules_root = next((m for m in members if normalized_name(m) == "modules"), None)
-          module_class_files = [m for m in members
-                                if normalized_name(m).startswith("modules/")
-                                and normalized_name(m).endswith(".class") and m.isfile() and m.size > 0]
-          print(f"{label}: exploded modules directory present={modules_root is not None and modules_root.isdir()} "
-                f"class_files={len(module_class_files)}", flush=True)
-          if modules_root is None or not modules_root.isdir():
-              print(f"{label}: NO exploded ./modules directory in archive", flush=True)
-          for required in ("modules/java.base/module-info.class",
-                           "modules/jdk.compiler/module-info.class"):
-              if not any(normalized_name(m) == required and m.isfile() and m.size > 0 for m in members):
-                  print(f"{label}: missing or empty {required}", flush=True)
+                      return member.name.removeprefix("./").rstrip("/")
+                  modules_root = next((m for m in members if normalized_name(m) == "modules"), None)
+                  module_class_files = [m for m in members
+                                        if normalized_name(m).startswith("modules/")
+                                        and normalized_name(m).endswith(".class") and m.isfile() and m.size > 0]
+                  print(f"{label}: exploded modules directory present={modules_root is not None and modules_root.isdir()} "
+                        f"class_files={len(module_class_files)}", flush=True)
+                  if modules_root is None or not modules_root.isdir():
+                      print(f"{label}: NO exploded ./modules directory in archive", flush=True)
+                  for required in ("modules/java.base/module-info.class",
+                                   "modules/jdk.compiler/module-info.class"):
+                      if not any(normalized_name(m) == required and m.isfile() and m.size > 0 for m in members):
+                          print(f"{label}: missing or empty {required}", flush=True)
                   if label == "complete":
                       def find_entry(suffix):
                           return next((m for m in members if m.name.rstrip("/").endswith(suffix)), None)
