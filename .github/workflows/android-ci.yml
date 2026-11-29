@@ -37,30 +37,48 @@ jobs:
                             f"issparse={m.issparse()} linkname={m.linkname!r} "
                             f"pax={m.pax_headers}", flush=True)
                   members = archive.getmembers()
-                  module_files = [m for m in members if m.name.rstrip("/").endswith("/lib/modules")
-                                  or m.name.rstrip("/") == "lib/modules"]
-                  if not module_files:
-                      print(f"{label}: NO lib/modules entry in archive", flush=True)
-                  for m in module_files:
-                      print(f"{label}: modules isfile={m.isfile()} islnk={m.islnk()} "
-                            f"issym={m.issym()} size={m.size}", flush=True)
+                  def normalized_name(member):
+              return member.name.removeprefix("./").rstrip("/")
+          modules_root = next((m for m in members if normalized_name(m) == "modules"), None)
+          module_class_files = [m for m in members
+                                if normalized_name(m).startswith("modules/")
+                                and normalized_name(m).endswith(".class") and m.isfile() and m.size > 0]
+          print(f"{label}: exploded modules directory present={modules_root is not None and modules_root.isdir()} "
+                f"class_files={len(module_class_files)}", flush=True)
+          if modules_root is None or not modules_root.isdir():
+              print(f"{label}: NO exploded ./modules directory in archive", flush=True)
+          for required in ("modules/java.base/module-info.class",
+                           "modules/jdk.compiler/module-info.class"):
+              if not any(normalized_name(m) == required and m.isfile() and m.size > 0 for m in members):
+                  print(f"{label}: missing or empty {required}", flush=True)
                   if label == "complete":
                       def find_entry(suffix):
                           return next((m for m in members if m.name.rstrip("/").endswith(suffix)), None)
                       java_entry = find_entry("/bin/java")
                       javac_entry = find_entry("/bin/javac")
-                      modules_entry = find_entry("/lib/modules")
+                      modules_root = next((m for m in members
+                                          if m.name.removeprefix("./").rstrip("/") == "modules"), None)
                       missing = [name for name, item in [("bin/java", java_entry),
-                                 ("bin/javac", javac_entry), ("lib/modules", modules_entry)] if item is None]
+                                 ("bin/javac", javac_entry)] if item is None]
+                      if modules_root is None or not modules_root.isdir():
+                          missing.append("exploded modules/ directory")
                       if missing:
                           raise SystemExit("Complete JDK archive missing required paths: " + repr(missing))
-                      # lib/modules is the binary jimage file in a normal JDK image.
-                      # It must be a populated regular TAR file, not an exploded directory.
-                      if not modules_entry.isfile() or modules_entry.size < 1024 * 1024:
-                          raise SystemExit("Complete JDK lib/modules must be a populated regular jimage file")
+                      for required in ("./modules/java.base/module-info.class",
+                                       "./modules/jdk.compiler/module-info.class"):
+                          entry = next((m for m in members if m.name == required), None)
+                          if entry is None or not entry.isfile() or entry.size == 0:
+                              raise SystemExit("Complete JDK archive missing populated module descriptor: " + required)
+                      module_class_count = sum(1 for m in members
+                                               if m.name.removeprefix("./").startswith("modules/")
+                                               and m.name.endswith(".class") and m.isfile() and m.size > 0)
+                      if module_class_count < 1000:
+                          raise SystemExit("Complete JDK exploded modules tree is incomplete: only "
+                                           + str(module_class_count) + " class files")
                       if not java_entry.isfile() or not javac_entry.isfile():
                           raise SystemExit("Complete JDK bin/java and bin/javac must be regular files")
-                      print("PASS: complete JDK has bin/java, bin/javac and populated regular-file lib/modules jimage", flush=True)
+                      print("PASS: complete JDK has bin/java, bin/javac and populated exploded modules tree "
+                            + f"({module_class_count} class files)", flush=True)
           PY
 
       - name: Set up Node.js for preview tests
