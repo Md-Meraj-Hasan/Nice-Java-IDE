@@ -2029,11 +2029,12 @@ public class MainActivity extends Activity {
             builder.redirectOutput(outputFile);
             java.util.Map<String, String> env = builder.environment();
             env.put("JAVA_HOME", jdkHome.getAbsolutePath());
-            // Do not inject HotSpot flags into the Android/Bionic JDK.
-            // In particular, -XX:-UseCompressedOops triggers Android tagged-pointer
-            // crashes (exit 134: "Pointer tag ... was truncated") on affected devices.
-            // Remove inherited Java option variables as well so the child JVM starts clean.
-            env.remove("JAVA_TOOL_OPTIONS");
+            // This Android/Bionic OpenJDK build requires both flags on ARM64 devices
+            // to avoid Android tagged-pointer/MTE conflicts during JVM startup.
+            // The upstream JDK release documents this exact combination:
+            // -XX:-UseCompressedOops -Xint. Set it explicitly instead of inheriting
+            // device-wide JAVA_TOOL_OPTIONS, which may contain only the first flag.
+            env.put("JAVA_TOOL_OPTIONS", "-XX:-UseCompressedOops -Xint");
             env.remove("_JAVA_OPTIONS");
             env.remove("JDK_JAVA_OPTIONS");
             env.put("PATH", new File(jdkHome, "bin").getAbsolutePath() + ":" + env.get("PATH"));
