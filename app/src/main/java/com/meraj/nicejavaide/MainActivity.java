@@ -1692,7 +1692,7 @@ public class MainActivity extends Activity {
                             "-classpath", projectLibraryClasspath,
                             "-script", currentFile.getAbsolutePath());
                     success = true;
-                    report = "KOTLIN SCRIPT SUCCESSFUL\\n\\n" +
+                    report = "KOTLIN SCRIPT SUCCESSFUL\n\n" +
                             (output.isEmpty() ? "(Script finished with no output)" : output);
                 } else {
                     List<File> sources = new ArrayList<>();
@@ -1753,7 +1753,7 @@ public class MainActivity extends Activity {
                     report = cleanProgramOutput(output);
                 }
             } catch (Exception e) {
-                report = "KOTLIN BUILD / RUN FAILED\\n\\n" + e.getMessage();
+                report = "KOTLIN BUILD / RUN FAILED\n\n" + e.getMessage();
             }
             final boolean ok = success;
             final String result = report;
