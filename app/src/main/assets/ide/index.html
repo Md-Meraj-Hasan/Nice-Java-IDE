@@ -234,7 +234,12 @@ body.dark .ribbon .tools-menu-btn,body.dark .group .tools-menu-btn{background:#1
   if(window.NativeIDE&&typeof NativeIDE.selectLanguage==='function'){
    report('Switching workspace to '+info.name+'…');
    try{
-    NativeIDE.selectLanguage(this.value,info.name,info.sample,String(Date.now()));
+    const requestId='SW-'+Date.now();
+    const before={file:document.getElementById('fileName').textContent,mode:editor.getOption('mode'),chars:editor.getValue().length};
+    report('[DIAG][SWITCH] request='+requestId+' lang='+this.value+' before='+JSON.stringify(before));
+    // Queue the latest CodeMirror buffer into Android before queuing the file switch.
+    if(typeof NativeIDE.changed==='function') NativeIDE.changed(editor.getValue());
+    NativeIDE.selectLanguage(this.value,info.name,info.sample,requestId);
    }catch(e){
     window.onNativeLanguageSwitchResult(false,NativeIDE.fileName?NativeIDE.fileName():'Main.java','',e.message);
    }
@@ -255,6 +260,25 @@ body.dark .ribbon .tools-menu-btn,body.dark .group .tools-menu-btn{background:#1
  document.querySelector('[data-key="tab"]').addEventListener('pointerdown',e=>{e.preventDefault();insert('    ')});
  document.addEventListener('focusin',e=>{if(e.target.closest('.CodeMirror'))document.body.classList.add('editor-focused')});
  document.addEventListener('focusout',e=>{if(e.target.closest('.CodeMirror'))setTimeout(()=>{if(!document.activeElement.closest('#fixed-toolbar'))document.body.classList.remove('editor-focused')},250)});
- editor.refresh();report('Ready • CodeMirror active • Offline editor');
+ window.runEditorDiagnostics=function(){
+  try{
+   const mode=editor.getMode(), modeName=mode&&mode.name?mode.name:String(editor.getOption('mode'));
+   let tokenStyles=[],lineIndex=-1;
+   for(let n=0;n<editor.lineCount();n++){
+    if(editor.getLine(n).trim()){lineIndex=n;tokenStyles=editor.getLineTokens(n,true).map(t=>t.type||'plain');break;}
+   }
+   const cmNode=document.querySelector('.CodeMirror');
+   const computed=cmNode?getComputedStyle(cmNode):null;
+   const result={cmLoaded:!!window.CodeMirror,cmReady:document.body.classList.contains('codemirror-ready'),
+    mode:modeName,lines:editor.lineCount(),sampleLine:lineIndex,tokenStyles:tokenStyles,
+    highlighted:tokenStyles.some(t=>t!=='plain'),editorSize:cmNode?{w:Math.round(cmNode.getBoundingClientRect().width),h:Math.round(cmNode.getBoundingClientRect().height)}:null,
+    color:computed?computed.color:null,theme:editor.getOption('theme'),filename:document.getElementById('fileName').textContent};
+   console.log('[DIAG][HIGHLIGHT]',JSON.stringify(result));
+   report('[DIAG][HIGHLIGHT] '+JSON.stringify(result));
+   return result;
+  }catch(e){report('[DIAG][HIGHLIGHT_FAILED] '+e.name+': '+e.message);return {error:String(e)}}
+ };
+ editor.on('change',sync);
+ editor.refresh();window.runEditorDiagnostics();report('Ready • CodeMirror active • Offline editor');
 })();
 </script></body></html>
