@@ -115,6 +115,36 @@ body.dark .ribbon .tools-menu-btn,body.dark .group .tools-menu-btn{background:#1
   try{if(window.NativeIDE&&typeof NativeIDE.initialCode==='function')source.value=NativeIDE.initialCode()||source.value}catch(e){show('Native editor data error: '+e.message)}
   source.addEventListener('input',function(){try{if(window.NativeIDE&&NativeIDE.changed)NativeIDE.changed(source.value)}catch(e){show('Editor sync error: '+e.message)}});
  }
+ // Workspace switching is deliberately wired before CodeMirror loads. This keeps
+ // the native workspace selector functional even if editor initialization fails.
+ var languageSelect=document.getElementById('languageSelect');
+ var languageFiles={
+  java:{name:'Main.java',sample:'public class Main {\\n    public static void main(String[] args) {\\n        System.out.println("Hello from Nice Java IDE!");\\n    }\\n}\\n'},
+  kotlin:{name:'Main.kt',sample:'fun main() {\\n    println("Hello from Nice Kotlin IDE!")\\n}\\n'},
+  html:{name:'index.html',sample:'<!DOCTYPE html>\\n<html>\\n<head><title>My Page</title></head>\\n<body><h1>Hello World</h1></body>\\n</html>\\n'},
+  css:{name:'style.css',sample:'body {\\n  margin: 0;\\n  font-family: Arial, sans-serif;\\n}\\n'},
+  js:{name:'script.js',sample:'function greet() {\\n  console.log("Hello World");\\n}\\ngreet();\\n'},
+  text:{name:'notes.txt',sample:''}
+ };
+ window.getEditorCode=function(){try{return window.editorInstance?window.editorInstance.getValue():(source?source.value:'')}catch(e){return source?source.value:''}};
+ window.onNativeLanguageSwitchResult=function(ok,fileName,content,message){
+  if(ok){
+   if(typeof window.setEditorCode==='function')window.setEditorCode(content||'');
+   else if(source)source.value=content||'';
+   var label=document.getElementById('fileName');if(label)label.textContent=fileName||'';
+   var type=document.getElementById('fileType');if(type)type.textContent=(fileName||'').split('.').pop().toUpperCase();
+   show('Workspace active: '+(fileName||'file'));
+  }else show('Workspace switch failed: '+(message||'Unknown native error'));
+ };
+ if(languageSelect)languageSelect.addEventListener('change',function(){
+  var info=languageFiles[this.value];
+  if(!info){show('Unsupported editor selection');return}
+  if(!window.NativeIDE||typeof NativeIDE.selectLanguage!=='function'){show('Android workspace bridge unavailable');return}
+  var value=window.getEditorCode();
+  show('Switching workspace to '+info.name+'…');
+  try{NativeIDE.selectLanguage(this.value,info.name,info.sample,'BOOT-'+Date.now(),value)}
+  catch(e){show('Workspace switch error: '+e.message)}
+ });
  document.addEventListener('click',function(e){
   var b=e.target.closest&&e.target.closest('button');if(!b)return;
   function call(method){try{if(!window.NativeIDE||typeof NativeIDE[method]!=='function'){show('Android bridge unavailable: '+method);return}show('Opening '+method+'…');NativeIDE[method]()}catch(err){show('Action error ('+method+'): '+err.message)}}
@@ -192,6 +222,8 @@ body.dark .ribbon .tools-menu-btn,body.dark .group .tools-menu-btn{background:#1
   if(window.NativeIDE&&typeof NativeIDE.fileName==='function')document.getElementById('fileName').textContent=NativeIDE.fileName()||'Main.java';
  }catch(e){report('Editor startup error: '+e.message);return}
  function sync(){try{if(window.NativeIDE&&typeof NativeIDE.changed==='function')NativeIDE.changed(editor.getValue())}catch(e){report('Sync error: '+e.message)}}
+ window.editorInstance=editor;
+ window.getEditorCode=function(){return editor.getValue()};
  window.setEditorCode=function(v){editor.setValue(v||'');editor.refresh()};
  window.setFileName=function(v){
   const name=v||'Main.java';
@@ -228,26 +260,7 @@ body.dark .ribbon .tools-menu-btn,body.dark .group .tools-menu-btn{background:#1
   }
   editor.refresh();
  };
- languageSelect.addEventListener('change',function(){
-  const info=languageInfo[this.value];
-  if(!info){report('Unsupported editor selection');return;}
-  if(window.NativeIDE&&typeof NativeIDE.selectLanguage==='function'){
-   report('Switching workspace to '+info.name+'…');
-   try{
-    const requestId='SW-'+Date.now();
-    const before={file:document.getElementById('fileName').textContent,mode:editor.getOption('mode'),chars:editor.getValue().length};
-    report('[DIAG][SWITCH] request='+requestId+' lang='+this.value+' before='+JSON.stringify(before));
-    // Queue the latest CodeMirror buffer into Android before queuing the file switch.
-    if(typeof NativeIDE.changed==='function') NativeIDE.changed(editor.getValue());
-    NativeIDE.selectLanguage(this.value,info.name,info.sample,requestId);
-   }catch(e){
-    window.onNativeLanguageSwitchResult(false,NativeIDE.fileName?NativeIDE.fileName():'Main.java','',e.message);
-   }
-  }else{
-   report('Android workspace bridge unavailable; workspace was not changed');
-   this.value='java';
-  }
- });
+ // Native workspace switching is handled by the early bootstrap above.
  editor.on('change',sync);
  editor.on('focus',function(){document.body.classList.add('editor-focused')});
  editor.on('blur',function(){setTimeout(function(){var a=document.activeElement,insideToolbar=!!(a&&a.closest&&a.closest('#fixed-toolbar')),insideEditor=!!(a&&a.closest&&a.closest('.CodeMirror'));if(!insideToolbar&&!insideEditor)document.body.classList.remove('editor-focused')},350)});
