@@ -200,7 +200,7 @@ body.dark .ribbon .tools-menu-btn,body.dark .group .tools-menu-btn{background:#1
   const modes={java:'nicejava',kt:'nicekotlin',kts:'nicekotlin',js:'nicejs',mjs:'nicejs',cjs:'nicejs',css:'nicecss',html:'nicehtml',htm:'nicehtml',txt:'text/plain',text:'text/plain',log:'text/plain',md:'text/plain'};
   const labels={java:'JAVA',kt:'KOTLIN',kts:'KOTLIN SCRIPT',js:'JAVASCRIPT',mjs:'JAVASCRIPT',cjs:'JAVASCRIPT',css:'CSS',html:'HTML',htm:'HTML',json:'JSON',xml:'XML',md:'TEXT',txt:'TEXT',text:'TEXT',log:'TEXT',py:'PYTHON'};
   document.getElementById('fileType').textContent=labels[ext]||ext.toUpperCase();
-  const selector=document.getElementById('languageSelect'); if(selector){const selected=({kt:'kotlin',kts:'kotlin',java:'java',html:'html',htm:'html',css:'css',js:'js'})[ext]; if(selected)selector.value=selected;}
+  const selector=document.getElementById('languageSelect'); if(selector){const selected=({kt:'kotlin',kts:'kotlin',java:'java',html:'html',htm:'html',css:'css',js:'js',txt:'text',text:'text',log:'text',md:'text'})[ext]; if(selected)selector.value=selected;}
   editor.setOption('mode',modes[ext]||'text/plain');
   editor.refresh();
  };
