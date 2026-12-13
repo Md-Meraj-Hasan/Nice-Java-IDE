@@ -269,8 +269,13 @@ tasks.register('verifyPackagedJdkAsset') {
                 if (asset == null || asset.size < 100) {
                     throw new GradleException("Missing or invalid WebView IDE asset in APK: ${assetName}")
                 }
-                logger.lifecycle("Verified packaged WebView IDE asset: ${assetName} (${asset.size} bytes)")
+                logger.lifecycle("[DIAG][CODEMIRROR][PASS] APK asset present: ${assetName} (${asset.size} bytes)")
             }
+            def cmJs = zip.getEntry('assets/ide/codemirror.min.js')
+            if (cmJs == null || cmJs.size < 10000L) {
+                throw new GradleException("[DIAG][CODEMIRROR][FAIL] Packaged CodeMirror JS is missing or too small")
+            }
+            logger.lifecycle("[DIAG][CODEMIRROR][PASS] CodeMirror JS packaged (${cmJs.size} bytes); runtime editor object and dimensions are logged under NiceJava-WebView")
 
             // Android's asset packaging may normalize .tar.gz to .tar (noCompress).
             // Accept either exact name, but require exactly one full-size archive.
@@ -282,7 +287,27 @@ tasks.register('verifyPackagedJdkAsset') {
                 def candidates = zip.entries().toList().findAll { it.name.toLowerCase().contains('jdk21') }.collect { it.name + ' (' + it.size + ' bytes)' }
                 throw new GradleException("Expected exactly one full-size JDK archive (assets/jdk21-android.tar.gz or assets/jdk21-android.tar). Found: ${candidates}")
             }
-            logger.lifecycle("Verified packaged OpenJDK asset inside APK: ${entry.name} (${entry.size} bytes)")
+            logger.lifecycle("[DIAG][JDK][PASS] Full OpenJDK archive packaged: ${entry.name} (${entry.size} bytes)")
+            def tarListing = new ByteArrayOutputStream()
+            exec {
+                commandLine 'tar', '-tzf', jdkArchive.asFile.absolutePath
+                standardOutput = tarListing
+            }
+            def jdkEntries = tarListing.toString('UTF-8').readLines()
+            ['bin/java', 'bin/javac', 'lib/modules'].each { required ->
+                def match = jdkEntries.find { it == required || it.endsWith('/' + required) }
+                if (match == null) throw new GradleException("[DIAG][JDK][FAIL] Full JDK archive is missing ${required}")
+                logger.lifecycle("[DIAG][JDK][PASS] Archive contains ${match}")
+            }
+            ['libnicejava.so', 'libnicejavac.so'].each { launcher ->
+                def nativeEntry = zip.getEntry('lib/arm64-v8a/' + launcher)
+                if (nativeEntry == null || nativeEntry.size < 1024L) {
+                    throw new GradleException("[DIAG][JDK][FAIL] APK missing ARM64 launcher lib/arm64-v8a/${launcher}")
+                }
+                logger.lifecycle("[DIAG][JDK][PASS] APK launcher path: lib/arm64-v8a/${launcher} (${nativeEntry.size} bytes)")
+            }
+            logger.lifecycle("[DIAG][JDK][PATH] Runtime extraction target: /data/user/0/com.meraj.nicejavaide/files/openjdk-21")
+            logger.lifecycle("[DIAG][JDK][PATH] Required installed files: bin/java, bin/javac, lib/modules")
 
             // Verify that the Kotlin compiler ZIP is also present and contains
             // the exact files expected by MainActivity.ensureKotlinCompilerInstalled().
