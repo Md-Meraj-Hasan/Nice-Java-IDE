@@ -70,7 +70,8 @@ jobs:
           set +e
           for attempt in 1 2 3 4; do
             echo "Gradle build attempt ${attempt}/4"
-            gradle --no-daemon --warning-mode all :app:assembleDebug
+            echo "[DIAG] Starting APK build with CodeMirror + full OpenJDK package verification"
+            gradle --no-daemon --console=plain --warning-mode all :app:assembleDebug
             status=$?
             if [ "$status" -eq 0 ]; then
               exit 0
