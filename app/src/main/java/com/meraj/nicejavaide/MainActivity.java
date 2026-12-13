@@ -1290,6 +1290,28 @@ public class MainActivity extends Activity {
                     throw new IllegalStateException("JDK files exist but Android could not mark them executable. java executable=" +
                             javaBinary.canExecute() + ", javac executable=" + javacBinary.canExecute());
                 }
+
+                // Do not report a successful install merely because files were extracted.
+                // Execute the actual packaged ARM64 launchers, compile a Java program,
+                // and run it before marking the toolchain ready.
+                File smokeDir = new File(getFilesDir(), "jdk-install-smoke-test");
+                deleteTree(smokeDir);
+                if (!smokeDir.mkdirs()) throw new IllegalStateException("Cannot create JDK smoke-test folder");
+                try {
+                    String javaVersion = runJdkCommand(javaBinary, "-version");
+                    String javacVersion = runJdkCommand(javacBinary, "-version");
+                    File smokeSource = new File(smokeDir, "NiceJdkSmokeTest.java");
+                    writeText(smokeSource, "public class NiceJdkSmokeTest { public static void main(String[] args) { System.out.println(\\"NICE_JDK_SMOKE_TEST_OK\\"); } }");
+                    runJdkCommand(javacBinary, "-d", smokeDir.getAbsolutePath(), smokeSource.getAbsolutePath());
+                    String smokeOutput = runJdkCommand(javaBinary, "-cp", smokeDir.getAbsolutePath(), "NiceJdkSmokeTest");
+                    if (!smokeOutput.contains("NICE_JDK_SMOKE_TEST_OK")) {
+                        throw new IllegalStateException("JDK compiled program returned unexpected output: " + smokeOutput);
+                    }
+                    android.util.Log.i("NiceJava-JDK", "[DIAG][JDK][SMOKE_TEST_PASS] " +
+                            javaVersion + " | " + javacVersion + " | NICE_JDK_SMOKE_TEST_OK");
+                } finally {
+                    deleteTree(smokeDir);
+                }
                 success = true;
                 logJdkDiagnostics("INSTALL_SUCCESS");
             } catch (Exception e) {
@@ -1297,13 +1319,14 @@ public class MainActivity extends Activity {
                 android.util.Log.e("NiceJava-JDK", "[DIAG][JDK][INSTALL_FAILED] " + error, e);
                 logJdkDiagnostics("INSTALL_FAILED");
                 deleteTree(staging);
+                deleteTree(jdkHome);
             }
             final boolean installed = success;
             final String failure = error;
             runOnUiThread(() -> {
                 progress.dismiss();
                 if (installed) {
-                    status.setText("OpenJDK 21 extracted • native runtime test pending");
+                    status.setText("OpenJDK 21 installed • Java compile/run test passed");
                     showJdkDetails();
                 } else {
                     status.setText("JDK extraction failed");
