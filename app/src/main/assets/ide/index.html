@@ -212,20 +212,35 @@ body.dark .ribbon .tools-menu-btn,body.dark .group .tools-menu-btn{background:#1
   css:{mode:'nicecss',label:'CSS',name:'style.css',sample:'body {\n  margin: 0;\n  font-family: Arial, sans-serif;\n}\n'},
   js:{mode:'nicejs',label:'JAVASCRIPT',name:'script.js',sample:'function greet() {\n  console.log("Hello World");\n}\n\ngreet();\n'}
  };
- languageSelect.addEventListener('change',function(){
-  const info=languageInfo[this.value];
-  editor.setOption('mode',info.mode);
-  document.getElementById('fileName').textContent=info.name;
-  document.getElementById('fileType').textContent=info.label;
-  if(window.NativeIDE&&typeof NativeIDE.selectLanguage==='function'){
-   report('Opening '+info.label+' workspace file…');
-   NativeIDE.selectLanguage(this.value,info.name,info.sample);
+ window.onNativeLanguageSwitchResult=function(success,fileName,content,message){
+  if(success){
+   window.setEditorCode(content||'');
+   window.setFileName(fileName||'Main.java');
+   report('Workspace active: '+(fileName||'file'));
   }else{
-   editor.setValue(info.sample);
-   report('Android file bridge unavailable • editor preview only');
+   const actual=fileName||'Main.java';
+   window.setFileName(actual);
+   const ext=actual.toLowerCase().split('.').pop();
+   const reverse={java:'java',kt:'kotlin',kts:'kotlin',html:'html',htm:'html',css:'css',js:'js'};
+   languageSelect.value=reverse[ext]||'java';
+   report('Workspace switch failed: '+(message||'Unknown native error'));
   }
   editor.refresh();
-  editor.focus();
+ };
+ languageSelect.addEventListener('change',function(){
+  const info=languageInfo[this.value];
+  if(!info){report('Unsupported editor selection');return;}
+  if(window.NativeIDE&&typeof NativeIDE.selectLanguage==='function'){
+   report('Switching workspace to '+info.name+'…');
+   try{
+    NativeIDE.selectLanguage(this.value,info.name,info.sample,String(Date.now()));
+   }catch(e){
+    window.onNativeLanguageSwitchResult(false,NativeIDE.fileName?NativeIDE.fileName():'Main.java','',e.message);
+   }
+  }else{
+   report('Android workspace bridge unavailable; workspace was not changed');
+   this.value='java';
+  }
  });
  editor.on('change',sync);
  editor.on('focus',function(){document.body.classList.add('editor-focused')});
