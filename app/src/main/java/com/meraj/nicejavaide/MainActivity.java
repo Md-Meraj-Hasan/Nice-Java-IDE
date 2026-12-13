@@ -1667,7 +1667,7 @@ public class MainActivity extends Activity {
                     .setNegativeButton("Cancel", null).show();
             return;
         }
-        setIdeStatus("Preparing offline Kotlin compiler…");
+        setIdeStatus("[PREPARE] Saving Kotlin workspace and checking compiler…");
         new Thread(() -> {
             boolean success = false;
             String report;
@@ -1678,13 +1678,13 @@ public class MainActivity extends Activity {
                 }
                 ensureJavaLibrariesInstalled();
                 String projectLibraryClasspath = getJavaLibrariesClasspath();
-                setIdeStatus("Checking Kotlin compiler…");
+                setIdeStatus("[PREPARE] Checking offline Kotlin compiler…");
                 File compilerHome = ensureKotlinCompilerInstalled();
                 File compilerLib = new File(compilerHome, "lib");
                 String compilerClassPath = new File(compilerLib, "*").getAbsolutePath();
                 String extension = getCurrentExtension();
                 if ("kts".equals(extension)) {
-                    setIdeStatus("Compiling and running Kotlin script…");
+                    setIdeStatus("[COMPILE + RUN] Kotlin script engine started…");
                     String output = runJdkCommand(new File(jdkHome, "bin/java"), 120,
                             "-cp", compilerClassPath,
                             "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
@@ -1692,10 +1692,9 @@ public class MainActivity extends Activity {
                             "-classpath", projectLibraryClasspath,
                             "-script", currentFile.getAbsolutePath());
                     success = true;
-                    report = "KOTLIN SCRIPT SUCCESSFUL\n\n" +
+                    report = "KOTLIN SCRIPT SUCCESSFUL\\n\\n" +
                             (output.isEmpty() ? "(Script finished with no output)" : output);
                 } else {
-                    setIdeStatus("Checking Kotlin project build…");
                     List<File> sources = new ArrayList<>();
                     collectKotlinFiles(workspace, sources);
                     if (sources.isEmpty()) throw new IllegalStateException("No .kt source files found in Workspace.");
@@ -1704,36 +1703,49 @@ public class MainActivity extends Activity {
                         throw new IllegalStateException("Cannot create Kotlin build folder.");
                     }
                     File outputJar = new File(buildDirectory, "nice-kotlin-program.jar");
-                    if (outputJar.exists() && !outputJar.delete()) {
-                        throw new IllegalStateException("Cannot replace previous Kotlin build output.");
+                    File stamp = new File(buildDirectory, "project.sha256");
+                    String fingerprint = fingerprintKotlinProject(workspace,
+                            getJavaLibrariesDirectory(), compilerLib);
+                    boolean needsCompile = !outputJar.isFile() || outputJar.length() == 0 ||
+                            !stamp.isFile() || !fingerprint.equals(readText(stamp).trim());
+                    if (needsCompile) {
+                        if (outputJar.exists() && !outputJar.delete()) {
+                            throw new IllegalStateException("Cannot replace previous Kotlin build output.");
+                        }
+                        List<String> compilerArgs = new ArrayList<>();
+                        compilerArgs.add("-kotlin-home");
+                        compilerArgs.add(compilerHome.getAbsolutePath());
+                        compilerArgs.add("-include-runtime");
+                        compilerArgs.add("-classpath");
+                        compilerArgs.add(projectLibraryClasspath);
+                        compilerArgs.add("-d");
+                        compilerArgs.add(outputJar.getAbsolutePath());
+                        for (File source : sources) compilerArgs.add(source.getAbsolutePath());
+                        List<String> command = new ArrayList<>();
+                        command.add("-cp");
+                        command.add(compilerClassPath);
+                        command.add("org.jetbrains.kotlin.cli.jvm.K2JVMCompiler");
+                        command.addAll(compilerArgs);
+                        setIdeStatus("[COMPILE] Kotlin compiler started • " + sources.size() + " source file(s)");
+                        runJdkCommand(new File(jdkHome, "bin/java"), 180, command.toArray(new String[0]));
+                        if (!outputJar.isFile() || outputJar.length() == 0) {
+                            throw new IllegalStateException("Kotlin compiler exited without creating the output JAR.");
+                        }
+                        writeText(stamp, fingerprint);
+                        setIdeStatus("[COMPILE DONE] Kotlin build successful • output cached");
+                    } else {
+                        setIdeStatus("[CACHE HIT] Kotlin sources unchanged • compilation skipped");
                     }
-                    List<String> compilerArgs = new ArrayList<>();
-                    compilerArgs.add("-kotlin-home");
-                    compilerArgs.add(compilerHome.getAbsolutePath());
-                    compilerArgs.add("-include-runtime");
-                    compilerArgs.add("-classpath");
-                    compilerArgs.add(projectLibraryClasspath);
-                    compilerArgs.add("-d");
-                    compilerArgs.add(outputJar.getAbsolutePath());
-                    for (File source : sources) compilerArgs.add(source.getAbsolutePath());
-                    List<String> command = new ArrayList<>();
-                    command.add("-cp");
-                    command.add(compilerClassPath);
-                    command.add("org.jetbrains.kotlin.cli.jvm.K2JVMCompiler");
-                    command.addAll(compilerArgs);
-                    setIdeStatus("Compiling Kotlin project…");
-                    runJdkCommand(new File(jdkHome, "bin/java"), 180, command.toArray(new String[0]));
-                    setIdeStatus("Kotlin compilation successful • starting program…");
 
                     String sourceText = readText(currentFile);
                     java.util.regex.Matcher packageMatcher = java.util.regex.Pattern
-                            .compile("(?m)^\\s*package\\s+([A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)*)")
+                            .compile("(?m)^\\\\s*package\\\\s+([A-Za-z_$][\\\\w$]*(?:\\\\.[A-Za-z_$][\\\\w$]*)*)")
                             .matcher(sourceText);
                     String packageName = packageMatcher.find() ? packageMatcher.group(1) : "";
                     String fileName = currentFile.getName();
                     String className = fileName.substring(0, fileName.length() - 3) + "Kt";
                     String mainClass = packageName.isEmpty() ? className : packageName + "." + className;
-                    setIdeStatus("Running Kotlin program…");
+                    setIdeStatus("[RUN] Starting Kotlin program • " + mainClass);
                     String output = runJdkCommand(new File(jdkHome, "bin/java"), 60,
                             "-Dfile.encoding=UTF-8", "-cp",
                             outputJar.getAbsolutePath() + File.pathSeparator + projectLibraryClasspath, mainClass);
@@ -1741,24 +1753,54 @@ public class MainActivity extends Activity {
                     report = cleanProgramOutput(output);
                 }
             } catch (Exception e) {
-                report = "KOTLIN BUILD / RUN FAILED\n\n" + e.getMessage();
+                report = "KOTLIN BUILD / RUN FAILED\\n\\n" + e.getMessage();
             }
             final boolean ok = success;
             final String result = report;
             runOnUiThread(() -> {
-                setIdeStatus(ok ? "Kotlin run completed • success" : "Kotlin run failed • see error output");
+                setIdeStatus(ok ? "[DONE] Kotlin run completed • success" : "[FAILED] Kotlin run failed • see error output");
                 showConsoleResult(ok, result);
             });
         }, "NiceKotlin-CompileRun").start();
     }
 
     private void collectKotlinFiles(File folder, List<File> output) {
-        File[] children = folder.listFiles();
+        File[] children = folder == null ? null : folder.listFiles();
         if (children == null) return;
         for (File child : children) {
             if (child.isDirectory()) collectKotlinFiles(child, output);
             else if (child.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".kt")) output.add(child);
         }
+    }
+
+    private String fingerprintKotlinProject(File sourceRoot, File libraryDirectory,
+                                             File compilerLibraryDirectory) throws Exception {
+        List<File> inputs = new ArrayList<>();
+        collectKotlinFiles(sourceRoot, inputs);
+        addJarFiles(libraryDirectory, inputs);
+        addJarFiles(compilerLibraryDirectory, inputs);
+        java.util.Collections.sort(inputs, (a, b) ->
+                a.getAbsolutePath().compareTo(b.getAbsolutePath()));
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+        byte[] buffer = new byte[32768];
+        for (File file : inputs) {
+            digest.update(file.getAbsolutePath().getBytes(StandardCharsets.UTF_8));
+            try (InputStream in = new FileInputStream(file)) {
+                int n;
+                while ((n = in.read(buffer)) != -1) digest.update(buffer, 0, n);
+            }
+        }
+        StringBuilder hex = new StringBuilder();
+        for (byte value : digest.digest()) {
+            hex.append(String.format(java.util.Locale.ROOT, "%02x", value & 0xff));
+        }
+        return hex.toString();
+    }
+
+    private void addJarFiles(File directory, List<File> output) {
+        File[] jars = directory == null ? null : directory.listFiles((dir, name) ->
+                name.toLowerCase(java.util.Locale.ROOT).endsWith(".jar"));
+        if (jars != null) java.util.Collections.addAll(output, jars);
     }
 
     private void runCurrentProject() {
@@ -1804,22 +1846,22 @@ public class MainActivity extends Activity {
                 File expectedClass = new File(classes, (packageName.isEmpty() ? "" : packageName.replace('.', '/') + "/") + className + ".class");
                 boolean needsCompile = !expectedClass.isFile() || !stamp.isFile() || !fingerprint.equals(readText(stamp).trim());
                 if (needsCompile) {
-                    setIdeStatus("Compiling Java…");
+                    setIdeStatus("[COMPILE] javac started • Java sources or libraries changed");
                     List<String> args = new ArrayList<>();
                     java.util.Collections.addAll(args, "-encoding", "UTF-8", "-classpath", compileClasspath,
                             "-sourcepath", workspace.getAbsolutePath(), "-d", classes.getAbsolutePath(), compileSource.getAbsolutePath());
                     runJdkCommand(new File(jdkHome, "bin/javac"), args.toArray(new String[0]));
                     writeText(stamp, fingerprint);
-                    setIdeStatus("Compilation successful • starting program…");
-                } else setIdeStatus("Build is up to date • quick run…");
+                    setIdeStatus("[COMPILE DONE] Java classes updated • starting program…");
+                } else setIdeStatus("[CACHE HIT] Java sources unchanged • compilation skipped");
                 String mainClass = packageName.isEmpty() ? className : packageName + "." + className;
-                setIdeStatus("Running Java program…");
+                setIdeStatus("[RUN] Starting Java main class • " + mainClass);
                 String runOutput = runJdkCommand(new File(jdkHome, "bin/java"), "-Dfile.encoding=UTF-8",
                         "-cp", classes.getAbsolutePath() + File.pathSeparator + libraryClasspath, mainClass);
                 success = true; report = cleanProgramOutput(runOutput);
             } catch (Exception e) { report = "BUILD / RUN FAILED\\n\\n" + e.getMessage(); }
             final boolean ok = success; final String result = report;
-            runOnUiThread(() -> { setIdeStatus(ok ? "Run completed • success" : "Run failed • see error output"); showConsoleResult(ok, result); });
+            runOnUiThread(() -> { setIdeStatus(ok ? "[DONE] Java run completed • success" : "[FAILED] Java run failed • see error output"); showConsoleResult(ok, result); });
         }, "NiceJava-CompileRun").start();
     }
 
@@ -1850,10 +1892,14 @@ public class MainActivity extends Activity {
     }
 
     private void setIdeStatus(String message) {
+        String timestamp = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ROOT)
+                .format(new java.util.Date());
+        String visibleMessage = timestamp + "  " + message;
+        android.util.Log.i("NiceJava-Process", "[LIVE] " + visibleMessage);
         runOnUiThread(() -> {
-            if (status != null) status.setText(message);
+            if (status != null) status.setText(visibleMessage);
             if (ideWebView != null) ideWebView.evaluateJavascript("window.setIdeStatus && window.setIdeStatus(" +
-                    org.json.JSONObject.quote(message) + ")", null);
+                    org.json.JSONObject.quote(visibleMessage) + ")", null);
         });
     }
 
