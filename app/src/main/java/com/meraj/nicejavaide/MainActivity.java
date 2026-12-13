@@ -2009,8 +2009,13 @@ public class MainActivity extends Activity {
             builder.redirectOutput(outputFile);
             java.util.Map<String, String> env = builder.environment();
             env.put("JAVA_HOME", jdkHome.getAbsolutePath());
-            // Avoid -Xint: interpreted-only HotSpot makes javac dramatically slower on phones.
-            env.put("JAVA_TOOL_OPTIONS", "-XX:-UseCompressedOops");
+            // Do not inject HotSpot flags into the Android/Bionic JDK.
+            // In particular, -XX:-UseCompressedOops triggers Android tagged-pointer
+            // crashes (exit 134: "Pointer tag ... was truncated") on affected devices.
+            // Remove inherited Java option variables as well so the child JVM starts clean.
+            env.remove("JAVA_TOOL_OPTIONS");
+            env.remove("_JAVA_OPTIONS");
+            env.remove("JDK_JAVA_OPTIONS");
             env.put("PATH", new File(jdkHome, "bin").getAbsolutePath() + ":" + env.get("PATH"));
             String lib = new File(jdkHome, "lib").getAbsolutePath();
             String server = new File(jdkHome, "lib/server").getAbsolutePath();
