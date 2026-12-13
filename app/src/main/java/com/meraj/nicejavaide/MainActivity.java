@@ -1362,13 +1362,16 @@ public class MainActivity extends Activity {
     }
 
     private void showJdkDetails() {
-        String message = "JDK: OpenJDK 21.0.4 ARM64/Bionic" +
+        String message = "JDK: OpenJDK 21 ARM64/Bionic" +
                 "\\njava: " + new File(jdkHome, "bin/java").isFile() +
                 "\\njavac: " + new File(jdkHome, "bin/javac").isFile() +
+                "\\nmodules/: " + new File(jdkHome, "modules").isDirectory() +
+                "\\njava.base.jar: " + new File(jdkHome, "lib/jars/java.base.jar").isFile() +
+                "\\nlibjvm.so: " + new File(jdkHome, "lib/server/libjvm.so").isFile() +
                 "\\njar: " + new File(jdkHome, "bin/jar").isFile() +
                 "\\njavadoc: " + new File(jdkHome, "bin/javadoc").isFile() +
                 "\\njshell: " + new File(jdkHome, "bin/jshell").isFile() +
-                "\\n\\nFiles extracted. Native process execution still needs device verification.";
+                "\\n\\nRun Engine Status to execute java -version, javac -version, compile and run tests.";
         new android.app.AlertDialog.Builder(this).setTitle("OpenJDK 21")
                 .setMessage(message).setPositiveButton("OK", null).show();
     }
