@@ -181,6 +181,42 @@ public class MainActivity extends Activity {
         }
 
         @android.webkit.JavascriptInterface
+        public void selectLanguage(String language, String fileName, String sample) {
+            runOnUiThread(() -> {
+                try {
+                    saveCurrentBeforeSwitch();
+                    String extension;
+                    String safeName;
+                    switch (language == null ? "" : language.toLowerCase(java.util.Locale.ROOT)) {
+                        case "java": extension = ".java"; safeName = "Main.java"; break;
+                        case "kotlin": extension = ".kt"; safeName = "Main.kt"; break;
+                        case "html": extension = ".html"; safeName = "index.html"; break;
+                        case "css": extension = ".css"; safeName = "style.css"; break;
+                        case "js": extension = ".js"; safeName = "script.js"; break;
+                        default: throw new IllegalArgumentException("Unsupported editor: " + language);
+                    }
+                    String name = fileName == null || fileName.trim().isEmpty() ? safeName : fileName.trim();
+                    if (!name.toLowerCase(java.util.Locale.ROOT).endsWith(extension)) name = safeName;
+                    File target = new File(workspace, name).getCanonicalFile();
+                    String root = workspace.getCanonicalPath() + File.separator;
+                    if (!target.getPath().startsWith(root)) throw new IllegalArgumentException("Invalid workspace file name");
+                    if (!target.exists()) writeText(target, sample == null ? "" : sample);
+                    openWorkspaceFile(target);
+                    setIdeStatus(language.toUpperCase(java.util.Locale.ROOT) + " editor ready • " + target.getName());
+                } catch (Exception error) {
+                    showConsoleResult(false, "Cannot switch editor: " + error.getMessage());
+                }
+            });
+        }
+
+        @android.webkit.JavascriptInterface
+        public void setTheme(String mode) {
+            boolean dark = "dark".equalsIgnoreCase(mode);
+            getSharedPreferences("nicejava_ide", MODE_PRIVATE).edit()
+                    .putBoolean("dark_theme", dark).apply();
+        }
+
+        @android.webkit.JavascriptInterface
         public void changed(String code) {
             runOnUiThread(() -> {
                 if (editor == null) return;
@@ -1758,14 +1794,20 @@ public class MainActivity extends Activity {
     private void showConsoleResult(boolean success, String output) {
         android.app.Dialog dialog = new android.app.Dialog(this,
                 android.R.style.Theme_Material_NoActionBar_Fullscreen);
+        boolean darkTheme = getSharedPreferences("nicejava_ide", MODE_PRIVATE)
+                .getBoolean("dark_theme", false);
+        int pageBackground = darkTheme ? 0xFF090E18 : 0xFFF2F5FA;
+        int headerBackground = darkTheme ? 0xFF0D1523 : 0xFFE7EDF6;
+        int outputBackground = darkTheme ? 0xFF151B25 : 0xFFFFFFFF;
+        int outputForeground = darkTheme ? 0xFFE4EAF4 : 0xFF182235;
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
-        page.setBackgroundColor(0xFFF2F5FA);
+        page.setBackgroundColor(pageBackground);
 
         LinearLayout header = new LinearLayout(this);
         header.setGravity(android.view.Gravity.CENTER_VERTICAL);
         header.setPadding(dp(18), dp(12), dp(12), dp(12));
-        header.setBackgroundColor(0xFFE7EDF6);
+        header.setBackgroundColor(headerBackground);
         TextView heading = new TextView(this);
         heading.setText(success ? "OUTPUT" : "ERROR");
         heading.setTextColor(success ? 0xFF65D6A3 : 0xFFFF8585);
@@ -1783,7 +1825,7 @@ public class MainActivity extends Activity {
         TextView console = new TextView(this);
         console.setText(output);
         console.setTextIsSelectable(true);
-        console.setTextColor(0xFF182235);
+        console.setTextColor(outputForeground);
         console.setTextSize(15);
         console.setTypeface(android.graphics.Typeface.MONOSPACE);
         console.setPadding(dp(18), dp(18), dp(18), dp(18));
@@ -1806,7 +1848,7 @@ public class MainActivity extends Activity {
         android.widget.ScrollView verticalScroll = new android.widget.ScrollView(this);
         verticalScroll.setFillViewport(true);
         verticalScroll.setVerticalScrollBarEnabled(true);
-        verticalScroll.setBackgroundColor(0xFFFFFFFF);
+        verticalScroll.setBackgroundColor(outputBackground);
         verticalScroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
         verticalScroll.addView(horizontalScroll, new android.widget.ScrollView.LayoutParams(
                 android.widget.ScrollView.LayoutParams.MATCH_PARENT,
@@ -1820,8 +1862,8 @@ public class MainActivity extends Activity {
             dialog.getWindow().setLayout(
                     android.view.WindowManager.LayoutParams.MATCH_PARENT,
                     android.view.WindowManager.LayoutParams.MATCH_PARENT);
-            dialog.getWindow().setStatusBarColor(0xFFF2F5FA);
-            dialog.getWindow().setNavigationBarColor(0xFFF2F5FA);
+            dialog.getWindow().setStatusBarColor(pageBackground);
+            dialog.getWindow().setNavigationBarColor(pageBackground);
         }
     }
 
