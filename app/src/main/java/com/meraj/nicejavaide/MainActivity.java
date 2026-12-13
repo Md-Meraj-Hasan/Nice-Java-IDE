@@ -1280,8 +1280,12 @@ public class MainActivity extends Activity {
             boolean success = false;
             String error = null;
             try {
+                android.util.Log.i("NiceJava-JDK", "[DIAG][INSTALL_STAGE] begin staging=" + staging +
+                        ", freeBytes=" + new StatFs(getFilesDir().getAbsolutePath()).getAvailableBytes());
                 deleteTree(staging);
                 if (!staging.mkdirs()) throw new IllegalStateException("Cannot create JDK folder");
+                int extractedEntries = 0;
+                long extractedBytes = 0L;
                 try (InputStream raw = openBundledJdkArchive();
                      java.io.PushbackInputStream probe = new java.io.PushbackInputStream(raw, 2)) {
                     int first = probe.read();
@@ -1293,10 +1297,13 @@ public class MainActivity extends Activity {
                     // not just the filename, before choosing the input stream.
                     InputStream payload = (first == 0x1f && second == 0x8b)
                             ? new GzipCompressorInputStream(probe) : probe;
+                    android.util.Log.i("NiceJava-JDK", "[DIAG][ARCHIVE_HEADER] firstByte=" + first +
+                            ", secondByte=" + second + ", gzip=" + (first == 0x1f && second == 0x8b));
                     try (TarArchiveInputStream tar = new TarArchiveInputStream(payload)) {
                     TarArchiveEntry entry;
                     byte[] buffer = new byte[64 * 1024];
                     while ((entry = tar.getNextTarEntry()) != null) {
+                        extractedEntries++;
                         File output = new File(staging, entry.getName()).getCanonicalFile();
                         String base = staging.getCanonicalPath() + File.separator;
                         if (!output.getPath().startsWith(base) && !output.equals(staging)) {
@@ -1321,14 +1328,20 @@ public class MainActivity extends Activity {
                             if (parent != null && !parent.exists() && !parent.mkdirs()) throw new IllegalStateException("Cannot create " + parent);
                             try (FileOutputStream out = new FileOutputStream(output)) {
                                 int count;
-                                while ((count = tar.read(buffer)) != -1) out.write(buffer, 0, count);
+                                while ((count = tar.read(buffer)) != -1) {
+                                    out.write(buffer, 0, count);
+                                    extractedBytes += count;
+                                }
                             }
                             if ((entry.getMode() & 0111) != 0) output.setExecutable(true, false);
                         }
                     }
+                    android.util.Log.i("NiceJava-JDK", "[DIAG][EXTRACTION_COMPLETE] entries=" +
+                            extractedEntries + ", fileBytes=" + extractedBytes + ", staging=" + staging);
                     }
                 }
                 File home = findJdkHome(staging, 0);
+                android.util.Log.i("NiceJava-JDK", "[DIAG][JDK_HOME_FOUND] " + home);
                 if (home == null) throw new IllegalStateException("JDK bin/java and bin/javac were not found in the archive");
                 File destination = jdkHome;
                 deleteTree(destination);
