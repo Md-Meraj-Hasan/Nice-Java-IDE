@@ -181,8 +181,9 @@ public class MainActivity extends Activity {
         }
 
         @android.webkit.JavascriptInterface
-        public void selectLanguage(String language, String fileName, String sample) {
+        public void selectLanguage(String language, String fileName, String sample, String requestId) {
             runOnUiThread(() -> {
+                String activeName = currentFile == null ? "Main.java" : currentFile.getName();
                 try {
                     String extension;
                     String safeName;
@@ -197,32 +198,42 @@ public class MainActivity extends Activity {
                     String name = fileName == null || fileName.trim().isEmpty() ? safeName : fileName.trim();
                     if (!name.toLowerCase(java.util.Locale.ROOT).endsWith(extension)) name = safeName;
                     File target = new File(workspace, name).getCanonicalFile();
-                    String root = workspace.getCanonicalPath() + File.separator;
-                    if (!target.getPath().startsWith(root)) throw new IllegalArgumentException("Invalid workspace file name");
-                    android.util.Log.i("NiceIDE-Language", "[DIAG][LANGUAGE] requested=" + language + ", target=" + target.getAbsolutePath() + ", previous=" + currentFile);
-                    if (!target.exists()) writeText(target, sample == null ? "" : sample);
-                    // Do not use openWorkspaceFile() here: it intentionally catches
-                    // errors for menu callers, which hid failed language switches.
-                    // Complete the switch atomically and surface any failure below.
+                    String rootPath = workspace.getCanonicalPath() + File.separator;
+                    if (!target.getPath().startsWith(rootPath)) throw new IllegalArgumentException("Invalid workspace file name");
+                    android.util.Log.i("NiceIDE-Language", "[DIAG][SWITCH_REQUEST] id=" + requestId + ", language=" + language + ", target=" + target + ", previous=" + currentFile);
+                    // Save the current document before creating/loading the requested document.
                     saveCurrentBeforeSwitch();
+                    if (!target.exists()) writeText(target, sample == null ? "" : sample);
                     String targetText = readText(target);
                     currentFile = target;
                     currentUri = null;
                     addOpenTab(target);
                     setEditorText(targetText);
                     updateFileLabel();
+                    activeName = target.getName();
+                    setIdeStatus("Workspace active: " + activeName);
+                    android.util.Log.i("NiceIDE-Language", "[DIAG][SWITCH_SUCCESS] id=" + requestId + ", active=" + currentFile.getAbsolutePath() + ", extension=" + getCurrentExtension() + ", chars=" + targetText.length());
                     if (ideWebView != null) {
-                        String safeNameJson = org.json.JSONObject.quote(target.getName());
-                        ideWebView.evaluateJavascript("window.setFileName && window.setFileName(" + safeNameJson + ")", null);
+                        String js = "window.onNativeLanguageSwitchResult && window.onNativeLanguageSwitchResult(true,"
+                                + org.json.JSONObject.quote(activeName) + ","
+                                + org.json.JSONObject.quote(targetText) + ",'')";
+                        ideWebView.evaluateJavascript(js, null);
                     }
-                    setIdeStatus(language.toUpperCase(java.util.Locale.ROOT) + " workspace file active • " + target.getName());
-                    android.util.Log.i("NiceIDE-Language", "[DIAG][LANGUAGE] active=" + currentFile.getName() + ", extension=" + getCurrentExtension() + ", chars=" + targetText.length());
                 } catch (Exception error) {
-                    showConsoleResult(false, "Cannot switch editor: " + error.getMessage());
+                    String message = error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage();
+                    activeName = currentFile == null ? "Main.java" : currentFile.getName();
+                    android.util.Log.e("NiceIDE-Language", "[DIAG][SWITCH_FAILED] id=" + requestId + ", requested=" + language + ", active=" + activeName, error);
+                    setIdeStatus("Workspace switch failed: " + message);
+                    if (ideWebView != null) {
+                        String js = "window.onNativeLanguageSwitchResult && window.onNativeLanguageSwitchResult(false,"
+                                + org.json.JSONObject.quote(activeName) + ",'',"
+                                + org.json.JSONObject.quote(message) + ")";
+                        ideWebView.evaluateJavascript(js, null);
+                    }
+                    showConsoleResult(false, "Cannot switch workspace: " + message);
                 }
             });
         }
-
         @android.webkit.JavascriptInterface
         public void setTheme(String mode) {
             boolean dark = "dark".equalsIgnoreCase(mode);
