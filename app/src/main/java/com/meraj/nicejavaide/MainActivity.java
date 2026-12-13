@@ -181,7 +181,7 @@ public class MainActivity extends Activity {
         }
 
         @android.webkit.JavascriptInterface
-        public void selectLanguage(String language, String fileName, String sample, String requestId) {
+        public void selectLanguage(String language, String fileName, String sample, String requestId, String currentContent) {
             runOnUiThread(() -> {
                 String activeName = currentFile == null ? "Main.java" : currentFile.getName();
                 try {
@@ -202,6 +202,13 @@ public class MainActivity extends Activity {
                     String rootPath = workspace.getCanonicalPath() + File.separator;
                     if (!target.getPath().startsWith(rootPath)) throw new IllegalArgumentException("Invalid workspace file name");
                     android.util.Log.i("NiceIDE-Language", "[DIAG][SWITCH_REQUEST] id=" + requestId + ", language=" + language + ", target=" + target + ", previous=" + currentFile);
+                    // Receive the exact CodeMirror buffer with the switch request. The WebView
+                    // JavaScript bridge is asynchronous relative to Android's UI thread; relying
+                    // on a separate changed() callback can save stale text when switching quickly.
+                    restoringEditor = true;
+                    editor.setText(currentContent == null ? "" : currentContent);
+                    lastEditorText = editor.getText().toString();
+                    restoringEditor = false;
                     // Save the current document before creating/loading the requested document.
                     saveCurrentBeforeSwitch();
                     if (!target.exists()) writeText(target, sample == null ? "" : sample);
