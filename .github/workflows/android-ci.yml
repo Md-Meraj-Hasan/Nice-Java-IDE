@@ -40,8 +40,8 @@ jobs:
           }
           new vm.Script(fs.readFileSync(assetDir + 'codemirror.min.js', 'utf8'));
           const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
-          if (scripts.length !== 1) throw new Error('Expected exactly one inline IDE controller script');
-          new vm.Script(scripts[0][1]);
+          if (scripts.length !== 2) throw new Error('Expected startup diagnostics and one inline IDE controller script');
+          for (const script of scripts) new vm.Script(script[1]);
           for (const language of ['java', 'kotlin', 'html', 'css', 'js']) {
             if (!html.includes('option value="' + language + '"')) {
               throw new Error('Missing visible language selector option: ' + language);
