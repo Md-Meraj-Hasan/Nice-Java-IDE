@@ -35,13 +35,17 @@ jobs:
               throw new Error('Missing or invalid IDE asset: ' + assetPath);
             }
           }
-          if (!html.includes('src="file:///android_asset/ide/codemirror.min.js"')) {
-            throw new Error('index.html does not load the packaged CodeMirror JS asset');
+          if (html.includes('src="file:///android_asset/ide/codemirror.min.js"')) {
+            throw new Error('CodeMirror JS must be inline to avoid Android WebView local asset stalls');
+          }
+          if (!html.includes('Bundled CodeMirror 5 source')) {
+            throw new Error('Inline CodeMirror bundle marker is missing');
           }
           new vm.Script(fs.readFileSync(assetDir + 'codemirror.min.js', 'utf8'));
-          const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
-          if (scripts.length !== 2) throw new Error('Expected startup diagnostics and one inline IDE controller script');
+          const scripts = [...html.matchAll(/<script>([\\s\\S]*?)<\\/script>/g)];
+          if (scripts.length !== 3) throw new Error('Expected startup bootstrap, inline CodeMirror and IDE controller scripts');
           for (const script of scripts) new vm.Script(script[1]);
+          if (!scripts[1][1].includes('CodeMirror')) throw new Error('Inline CodeMirror bundle is missing');
           for (const language of ['java', 'kotlin', 'html', 'css', 'js']) {
             if (!html.includes('option value="' + language + '"')) {
               throw new Error('Missing visible language selector option: ' + language);
