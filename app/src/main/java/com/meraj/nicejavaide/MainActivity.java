@@ -505,7 +505,7 @@ public class MainActivity extends Activity {
                             android.util.Log.e("NiceJava-JDK", "[DIAG][JDK][TOOL_FAILED] " + toolName + " " + output, error);
                         }
                         final boolean success = ok;
-                        final String result = "$ " + toolName + (raw.isEmpty() ? "" : " " + raw) + "\\n" + output;
+                        final String result = "$ " + toolName + (raw.isEmpty() ? "" : " " + raw) + "\n" + output;
                         runOnUiThread(() -> {
                             if (progress.isShowing()) progress.dismiss();
                             showConsoleResult(success, result);
