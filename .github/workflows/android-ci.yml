@@ -74,34 +74,7 @@ jobs:
           curl --fail --location --retry 3 --output "$archive" "$url"
           echo "c157a2955da2c52da62e372e67194dd96243b15ddf203cd22b94d9842fd867bc  $archive" | sha256sum --check
           echo "[DIAG][JDK][ALT] Candidate runtime layout:"
-          tar -tzf "$archive" | grep -E '(^|/)(bin/(java|javac|jlink)|lib/modules|lib/server/libjvm\.so|modules/java\.base/module-info\.class|lib/jars/java\.base\.jar|jmods/java\.base\.jmod)        shell: bash
-        run: |
-          set +e
-          for attempt in 1 2 3 4; do
-            echo "Gradle build attempt ${attempt}/4"
-            echo "[DIAG] Starting APK build with CodeMirror + full OpenJDK package verification"
-            gradle --no-daemon --console=plain --warning-mode all :app:assembleDebug
-            status=$?
-            if [ "$status" -eq 0 ]; then
-              exit 0
-            fi
-            if [ "$attempt" -lt 4 ]; then
-              delay=$((attempt * 20))
-              echo "Build failed (exit $status); waiting ${delay}s before retry."
-              sleep "$delay"
-            fi
-          done
-          echo "Gradle build failed after 4 attempts."
-          exit "$status"
-
-      - name: Upload debug APK
-        uses: actions/upload-artifact@v7
-        with:
-          name: Nice-Java-IDE-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 14
- | head -80 || true
+          tar -tzf "$archive" | grep -E '(^|/)(bin/(java|javac|jlink)|lib/modules|lib/server/libjvm\\.so|modules/java\\.base/module-info\\.class|lib/jars/java\\.base\\.jar|jmods/java\\.base\\.jmod)(/|$)' | head -80 || true
           echo "[DIAG][JDK][ALT] Archive top-level entries:"
           tar -tzf "$archive" | awk -F/ 'NF <= 2 {print}' | sort -u | head -80
 
