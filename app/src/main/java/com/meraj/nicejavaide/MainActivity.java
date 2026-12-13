@@ -466,67 +466,51 @@ public class MainActivity extends Activity {
         EditText argsInput = new EditText(this);
         argsInput.setSingleLine(false);
         argsInput.setMinLines(2);
-        argsInput.setHint("Optional command arguments");
+        argsInput.setHint("Optional command arguments, e.g. -version");
         new android.app.AlertDialog.Builder(this).setTitle("Run " + toolName)
                 .setMessage("Enter arguments (optional):")
                 .setView(argsInput)
                 .setPositiveButton("Run", (dialog, which) -> {
-                    try {
-                        File executable = new File(new File(jdkHome, "bin"), toolName);
-                        if (!executable.exists()) executable = new File(new File(jdkHome, "bin"), toolName + ".exe");
-                        List<String> command = new ArrayList<>();
-                        String raw = argsInput.getText().toString().trim();
-                        if ("jar".equals(toolName)) {
-                            // The extracted JDK lives in app-private storage, which may be mounted noexec.
-                            // Run the JAR tool as a JDK module through the packaged, executable Java launcher.
-                            File javaLauncher = new File(getApplicationInfo().nativeLibraryDir, "libnicejava.so");
-                            if (!javaLauncher.isFile() || !javaLauncher.canExecute()) {
-                                throw new java.io.IOException("Executable Android Java launcher is missing: " + javaLauncher);
+                    String raw = argsInput.getText().toString().trim();
+                    String[] extra = raw.isEmpty() ? new String[0] : raw.split("\\s+");
+                    android.app.ProgressDialog progress = new android.app.ProgressDialog(this);
+                    progress.setMessage("Running " + toolName + "…");
+                    progress.setCancelable(false);
+                    progress.show();
+                    // Never execute JDK processes on Android's UI thread. A slow
+                    // native launcher or blocked output pipe must not ANR/crash the IDE.
+                    new Thread(() -> {
+                        boolean ok = false;
+                        String output;
+                        try {
+                            List<String> commandArgs = new ArrayList<>();
+                            if ("jar".equals(toolName)) {
+                                commandArgs.add("-m");
+                                commandArgs.add("jdk.jartool/sun.tools.jar.Main");
                             }
-                            command.add(javaLauncher.getAbsolutePath());
-                            command.add("-m");
-                            command.add("jdk.jartool/sun.tools.jar.Main");
-                        } else {
-                            if ("java".equals(toolName) || "javac".equals(toolName)) {
-                                File packaged = new File(getApplicationInfo().nativeLibraryDir,
-                                        "java".equals(toolName) ? "libnicejava.so" : "libnicejavac.so");
-                                if (packaged.isFile() && packaged.canExecute()) executable = packaged;
+                            java.util.Collections.addAll(commandArgs, extra);
+                            File executable;
+                            if ("jar".equals(toolName)) {
+                                executable = new File(getApplicationInfo().nativeLibraryDir, "libnicejava.so");
+                            } else {
+                                executable = new File(new File(jdkHome, "bin"), toolName);
                             }
-                            if (!executable.exists()) throw new java.io.IOException(toolName + " is not available in this JDK build.");
-                            command.add(executable.getAbsolutePath());
+                            if (!executable.isFile()) {
+                                throw new java.io.IOException(toolName + " is not available: " + executable.getAbsolutePath());
+                            }
+                            output = runJdkCommand(executable, 60, commandArgs.toArray(new String[0]));
+                            ok = true;
+                        } catch (Exception error) {
+                            output = toolName + " error: " + error.getClass().getSimpleName() + ": " + error.getMessage();
+                            android.util.Log.e("NiceJava-JDK", "[DIAG][JDK][TOOL_FAILED] " + toolName + " " + output, error);
                         }
-                        if (!raw.isEmpty()) {
-                            // Deliberately simple whitespace tokenization; quoted shell expressions are not evaluated.
-                            for (String part : raw.split("\\s+")) command.add(part);
-                        }
-                        ProcessBuilder toolBuilder = new ProcessBuilder(command)
-                                .directory(workspace)
-                                .redirectErrorStream(true);
-                        // Match the environment used by the working Run pipeline.
-                        // The Android-packaged launcher needs libjli.so from JDK lib/.
-                        java.util.Map<String, String> toolEnv = toolBuilder.environment();
-                        toolEnv.put("JAVA_HOME", jdkHome.getAbsolutePath());
-                        toolEnv.put("JAVA_TOOL_OPTIONS", "-XX:-UseCompressedOops -Xint");
-                        toolEnv.put("PATH", new File(jdkHome, "bin").getAbsolutePath() + ":" + toolEnv.get("PATH"));
-                        String jdkLib = new File(jdkHome, "lib").getAbsolutePath();
-                        String jdkServer = new File(jdkHome, "lib/server").getAbsolutePath();
-                        String nativeLib = getApplicationInfo().nativeLibraryDir;
-                        toolEnv.put("LD_LIBRARY_PATH", nativeLib + ":" + jdkServer + ":" + jdkLib);
-                        Process process = toolBuilder.start();
-                        ByteArrayOutputStream output = new ByteArrayOutputStream();
-                        try (InputStream input = process.getInputStream()) {
-                            byte[] buffer = new byte[4096]; int count;
-                            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
-                        }
-                        if (!process.waitFor(30, TimeUnit.SECONDS)) {
-                            process.destroyForcibly();
-                            throw new java.util.concurrent.TimeoutException(toolName + " timed out.");
-                        }
-                        showConsoleResult(process.exitValue() == 0,
-                                "$ " + toolName + (raw.isEmpty() ? "" : " " + raw) + "\n" + output.toString("UTF-8"));
-                    } catch (Exception error) {
-                        showConsoleResult(false, toolName + " error: " + error.getMessage());
-                    }
+                        final boolean success = ok;
+                        final String result = "$ " + toolName + (raw.isEmpty() ? "" : " " + raw) + "\\n" + output;
+                        runOnUiThread(() -> {
+                            if (progress.isShowing()) progress.dismiss();
+                            showConsoleResult(success, result);
+                        });
+                    }, "NiceJdkTool-" + toolName).start();
                 }).setNegativeButton("Cancel", null).show();
     }
 
