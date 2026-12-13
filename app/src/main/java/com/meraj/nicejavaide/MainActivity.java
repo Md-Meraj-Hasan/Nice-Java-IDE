@@ -193,6 +193,7 @@ public class MainActivity extends Activity {
                         case "html": extension = ".html"; safeName = "index.html"; break;
                         case "css": extension = ".css"; safeName = "style.css"; break;
                         case "js": extension = ".js"; safeName = "script.js"; break;
+                        case "text": case "txt": extension = ".txt"; safeName = "notes.txt"; break;
                         default: throw new IllegalArgumentException("Unsupported editor: " + language);
                     }
                     String name = fileName == null || fileName.trim().isEmpty() ? safeName : fileName.trim();
