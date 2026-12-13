@@ -848,12 +848,18 @@ public class MainActivity extends Activity {
         if (currentUri != null) {
             writeUri(currentUri, editor.getText().toString());
         } else if (currentFile != null) {
+            // The private workspace copy is authoritative. A SAF mirror failure
+            // must never block switching the active editor/file extension.
             writeText(currentFile, editor.getText().toString());
             String treeText = getSharedPreferences(STORAGE_PREFS, MODE_PRIVATE).getString("tree_uri", null);
             String javaText = getSharedPreferences(STORAGE_PREFS, MODE_PRIVATE).getString("java_folder", null);
             String webText = getSharedPreferences(STORAGE_PREFS, MODE_PRIVATE).getString("web_folder", null);
             if (treeText != null && javaText != null && webText != null) {
-                syncFileToSaf(currentFile, Uri.parse(treeText), Uri.parse(javaText), Uri.parse(webText));
+                try {
+                    syncFileToSaf(currentFile, Uri.parse(treeText), Uri.parse(javaText), Uri.parse(webText));
+                } catch (Exception mirrorError) {
+                    Log.w("NiceIDE-Files", "Workspace file saved locally; external mirror sync failed", mirrorError);
+                }
             }
         }
     }
