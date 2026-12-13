@@ -214,6 +214,7 @@ public class MainActivity extends Activity {
                     activeName = target.getName();
                     setIdeStatus("Workspace active: " + activeName);
                     android.util.Log.i("NiceIDE-Language", "[DIAG][SWITCH_SUCCESS] id=" + requestId + ", active=" + currentFile.getAbsolutePath() + ", extension=" + getCurrentExtension() + ", chars=" + targetText.length());
+                    setIdeStatus("[DIAG][WORKSPACE_ACTIVE] " + currentFile.getName() + " • " + targetText.length() + " chars");
                     if (ideWebView != null) {
                         String js = "window.onNativeLanguageSwitchResult && window.onNativeLanguageSwitchResult(true,"
                                 + org.json.JSONObject.quote(activeName) + ","
@@ -224,6 +225,7 @@ public class MainActivity extends Activity {
                     String message = error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage();
                     activeName = currentFile == null ? "Main.java" : currentFile.getName();
                     android.util.Log.e("NiceIDE-Language", "[DIAG][SWITCH_FAILED] id=" + requestId + ", requested=" + language + ", active=" + activeName, error);
+                    setIdeStatus("[DIAG][WORKSPACE_FAILED] requested=" + language + " • " + message);
                     setIdeStatus("Workspace switch failed: " + message);
                     if (ideWebView != null) {
                         String js = "window.onNativeLanguageSwitchResult && window.onNativeLanguageSwitchResult(false,"
