@@ -336,7 +336,7 @@ tasks.register('verifyPackagedJdkAsset') {
                 logger.lifecycle("[DIAG][JDK][PASS] APK launcher path: lib/arm64-v8a/${launcher} (${nativeEntry.size} bytes)")
             }
             logger.lifecycle("[DIAG][JDK][PATH] Runtime extraction target: /data/user/0/com.meraj.nicejavaide/files/openjdk-21")
-            logger.lifecycle("[DIAG][JDK][PATH] Required installed files: bin/java, bin/javac, lib/modules")
+            logger.lifecycle("[DIAG][JDK][PATH] Required installed components: bin/java, bin/javac, modules/, lib/jars/java.base.jar, lib/server/libjvm.so")
 
             // Verify that the Kotlin compiler ZIP is also present and contains
             // the exact files expected by MainActivity.ensureKotlinCompilerInstalled().
