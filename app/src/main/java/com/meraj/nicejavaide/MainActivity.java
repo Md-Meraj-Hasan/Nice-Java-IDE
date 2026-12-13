@@ -1301,14 +1301,14 @@ public class MainActivity extends Activity {
                     String javaVersion = runJdkCommand(javaBinary, "-version");
                     String javacVersion = runJdkCommand(javacBinary, "-version");
                     File smokeSource = new File(smokeDir, "NiceJdkSmokeTest.java");
-                    writeText(smokeSource, "public class NiceJdkSmokeTest { public static void main(String[] args) { System.out.println(\\"NICE_JDK_SMOKE_TEST_OK\\"); } }");
+                    writeText(smokeSource, "public class NiceJdkSmokeTest { public static void main(String[] args) { System.out.println(21021); } }");
                     runJdkCommand(javacBinary, "-d", smokeDir.getAbsolutePath(), smokeSource.getAbsolutePath());
                     String smokeOutput = runJdkCommand(javaBinary, "-cp", smokeDir.getAbsolutePath(), "NiceJdkSmokeTest");
-                    if (!smokeOutput.contains("NICE_JDK_SMOKE_TEST_OK")) {
+                    if (!smokeOutput.contains("21021")) {
                         throw new IllegalStateException("JDK compiled program returned unexpected output: " + smokeOutput);
                     }
                     android.util.Log.i("NiceJava-JDK", "[DIAG][JDK][SMOKE_TEST_PASS] " +
-                            javaVersion + " | " + javacVersion + " | NICE_JDK_SMOKE_TEST_OK");
+                            javaVersion + " | " + javacVersion + " | output=21021");
                 } finally {
                     deleteTree(smokeDir);
                 }
