@@ -858,7 +858,7 @@ public class MainActivity extends Activity {
                 try {
                     syncFileToSaf(currentFile, Uri.parse(treeText), Uri.parse(javaText), Uri.parse(webText));
                 } catch (Exception mirrorError) {
-                    Log.w("NiceIDE-Files", "Workspace file saved locally; external mirror sync failed", mirrorError);
+                    android.util.Log.w("NiceIDE-Files", "Workspace file saved locally; external mirror sync failed", mirrorError);
                 }
             }
         }
