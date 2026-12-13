@@ -115,31 +115,4 @@ jobs:
           name: Nice-Java-IDE-debug
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-          retention-days: 14      - name: Build debug APK (retry transient repository failures)
-        shell: bash
-        run: |
-          set +e
-          for attempt in 1 2 3 4; do
-            echo "Gradle build attempt ${attempt}/4"
-            echo "[DIAG] Starting APK build with CodeMirror + full OpenJDK package verification"
-            gradle --no-daemon --console=plain --warning-mode all :app:assembleDebug
-            status=$?
-            if [ "$status" -eq 0 ]; then
-              exit 0
-            fi
-            if [ "$attempt" -lt 4 ]; then
-              delay=$((attempt * 20))
-              echo "Build failed (exit $status); waiting ${delay}s before retry."
-              sleep "$delay"
-            fi
-          done
-          echo "Gradle build failed after 4 attempts."
-          exit "$status"
-      
-      - name: Upload debug APK
-        uses: actions/upload-artifact@v7
-        with:
-          name: Nice-Java-IDE-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
           retention-days: 14
