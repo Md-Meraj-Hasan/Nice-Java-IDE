@@ -39,7 +39,7 @@ jobs:
             throw new Error('index.html does not load the packaged CodeMirror JS asset');
           }
           new vm.Script(fs.readFileSync(assetDir + 'codemirror.min.js', 'utf8'));
-          const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+          const scripts = [...html.matchAll(/<script>([\\s\\S]*?)<\\/script>/g)];
           if (scripts.length !== 2) throw new Error('Expected startup diagnostics and one inline IDE controller script');
           for (const script of scripts) new vm.Script(script[1]);
           for (const language of ['java', 'kotlin', 'html', 'css', 'js']) {
@@ -76,9 +76,11 @@ jobs:
             echo "[DIAG][JDK][CANDIDATE] Top-level roots:"
             awk -F/ 'NF {print $1}' "$listing" | sort -u | head -40
             echo "[DIAG][JDK][CANDIDATE] Runtime file paths:"
-            grep -E '(^|/)(bin/(java|javac|jlink)|lib/modules/?|lib/server/libjvm\.so|lib/jars/java\.base\.jar|jmods/java\.base\.jmod)$' "$listing" | sort -u || true
+            grep -E '(^|/)(bin/(java|javac|jlink)|lib/modules/?|lib/server/libjvm\\.so|lib/jars/java\\.base\\.jar|jmods/java\\.base\\.jmod)$' "$listing" | sort -u || true
             echo "[DIAG][JDK][CANDIDATE] lib/modules TAR entry type (d=directory, -=regular file):"
-            tar -tvzf "$file" | awk '$NF ~ /(^|\/)lib/modules\/?$/ {print; found=1} END {if (!found) print "<no exact lib/modules entry>"}'
+            if ! tar -tvzf "$file" | grep -E 'lib/modules/?$'; then
+              echo "<no exact lib/modules entry>"
+            fi
             echo "[DIAG][JDK][CANDIDATE] JDK launcher entries:"
             grep -E '(^|/)bin/(java|javac)$' "$listing" | head -10 || true
           }
@@ -120,7 +122,7 @@ jobs:
           done
           echo "Gradle build failed after 4 attempts."
           exit "$status"
-
+      
       - name: Upload debug APK
         uses: actions/upload-artifact@v7
         with:
