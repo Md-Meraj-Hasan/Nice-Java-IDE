@@ -119,11 +119,11 @@ body.dark .ribbon .tools-menu-btn,body.dark .group .tools-menu-btn{background:#1
  // the native workspace selector functional even if editor initialization fails.
  var languageSelect=document.getElementById('languageSelect');
  var languageFiles={
-  java:{name:'Main.java',sample:'public class Main {\\n    public static void main(String[] args) {\\n        System.out.println("Hello from Nice Java IDE!");\\n    }\\n}\\n'},
-  kotlin:{name:'Main.kt',sample:'fun main() {\\n    println("Hello from Nice Kotlin IDE!")\\n}\\n'},
-  html:{name:'index.html',sample:'<!DOCTYPE html>\\n<html>\\n<head><title>My Page</title></head>\\n<body><h1>Hello World</h1></body>\\n</html>\\n'},
-  css:{name:'style.css',sample:'body {\\n  margin: 0;\\n  font-family: Arial, sans-serif;\\n}\\n'},
-  js:{name:'script.js',sample:'function greet() {\\n  console.log("Hello World");\\n}\\ngreet();\\n'},
+  java:{name:'Main.java',sample:'public class Main {\n    public static void main(String[] args) {\n        System.out.println("Hello from Nice Java IDE!");\n    }\n}\n'},
+  kotlin:{name:'Main.kt',sample:'fun main() {\n    println("Hello from Nice Kotlin IDE!")\n}\n'},
+  html:{name:'index.html',sample:'<!DOCTYPE html>\n<html>\n<head><title>My Page</title></head>\n<body><h1>Hello World</h1></body>\n</html>\n'},
+  css:{name:'style.css',sample:'body {\n  margin: 0;\n  font-family: Arial, sans-serif;\n}\n'},
+  js:{name:'script.js',sample:'function greet() {\n  console.log("Hello World");\n}\ngreet();\n'},
   text:{name:'notes.txt',sample:''}
  };
  window.getEditorCode=function(){try{return window.editorInstance?window.editorInstance.getValue():(source?source.value:'')}catch(e){return source?source.value:''}};
