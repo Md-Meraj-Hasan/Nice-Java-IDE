@@ -306,18 +306,28 @@ tasks.register('verifyPackagedJdkAsset') {
             logger.lifecycle("[DIAG][JDK][LAYOUT] JDK lib entries (first 80): " + jdkLibEntries)
             logger.lifecycle("[DIAG][JDK][LAYOUT] Module-related entries: " +
                     (moduleCandidates.isEmpty() ? '<none>' : moduleCandidates.take(120)))
-            ['bin/java', 'bin/javac', 'lib/modules'].each { required ->
+            // This Android/Bionic JDK is packaged as an exploded module tree plus
+            // modular JARs, not the desktop JDK's single lib/modules jimage file.
+            def requiredJdkEntries = [
+                    'bin/java',
+                    'bin/javac',
+                    'modules/',
+                    'lib/jars/java.base.jar',
+                    'lib/server/libjvm.so',
+                    'lib/libjli.so'
+            ]
+            requiredJdkEntries.each { required ->
                 def match = jdkEntries.find { it == required || it.endsWith('/' + required) }
                 if (match == null) {
-                    logger.lifecycle("[DIAG][JDK][FAIL] Archive is missing expected relative path: ${required}")
-                } else {
-                    logger.lifecycle("[DIAG][JDK][PASS] Archive contains ${match}")
+                    throw new GradleException("[DIAG][JDK][FAIL] Android JDK archive is missing required runtime component: ${required}")
                 }
+                logger.lifecycle("[DIAG][JDK][PASS] Android JDK component present: ${match}")
             }
-            def moduleMatch = jdkEntries.find { it == 'lib/modules' || it.endsWith('/lib/modules') }
-            if (moduleMatch == null) {
-                throw new GradleException("[DIAG][JDK][FAIL] Full JDK archive is missing lib/modules; inspect preceding LAYOUT diagnostics before choosing a different archive or path")
+            def moduleTreeEntries = jdkEntries.findAll { it.contains('/modules/') && it.endsWith('/module-info.class') }
+            if (moduleTreeEntries.size() < 2) {
+                throw new GradleException("[DIAG][JDK][FAIL] Android JDK exploded module tree is incomplete: found ${moduleTreeEntries.size()} module descriptors")
             }
+            logger.lifecycle("[DIAG][JDK][PASS] Exploded module descriptors: ${moduleTreeEntries.size()}")
             ['libnicejava.so', 'libnicejavac.so'].each { launcher ->
                 def nativeEntry = zip.getEntry('lib/arm64-v8a/' + launcher)
                 if (nativeEntry == null || nativeEntry.size < 1024L) {
