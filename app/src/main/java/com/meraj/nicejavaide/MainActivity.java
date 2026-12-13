@@ -1739,7 +1739,7 @@ public class MainActivity extends Activity {
 
                     String sourceText = readText(currentFile);
                     java.util.regex.Matcher packageMatcher = java.util.regex.Pattern
-                            .compile("(?m)^\\\\s*package\\\\s+([A-Za-z_$][\\\\w$]*(?:\\\\.[A-Za-z_$][\\\\w$]*)*)")
+                            .compile("(?m)^\\s*package\\s+([A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)*)")
                             .matcher(sourceText);
                     String packageName = packageMatcher.find() ? packageMatcher.group(1) : "";
                     String fileName = currentFile.getName();
