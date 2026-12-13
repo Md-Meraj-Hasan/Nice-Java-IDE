@@ -71,7 +71,7 @@ jobs:
           inspect_jdk_archive() {
             local label="$1" file="$2"
             echo "[DIAG][JDK][CANDIDATE] ===== $label ====="
-            local listing="$RUNNER_TEMP/\${label}.listing"
+            local listing="$RUNNER_TEMP/${label}.listing"
             tar -tzf "$file" > "$listing"
             echo "[DIAG][JDK][CANDIDATE] Top-level roots:"
             awk -F/ 'NF {print $1}' "$listing" | sort -u | head -40
