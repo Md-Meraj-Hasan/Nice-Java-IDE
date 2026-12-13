@@ -870,7 +870,7 @@ public class MainActivity extends Activity {
                 }
             }
         }
-        displayName = displayName.replaceAll("[\\\\/:*?\\"<>|]", "_");
+        displayName = displayName.replace('/', '_').replace('\\', '_').replace(':', '_').replace('*', '_').replace('?', '_').replace('"', '_').replace('<', '_').replace('>', '_').replace('|', '_');
         if (!displayName.contains(".")) displayName += ".txt";
         File target = new File(workspace, displayName).getCanonicalFile();
         String rootPath = workspace.getCanonicalPath() + File.separator;
