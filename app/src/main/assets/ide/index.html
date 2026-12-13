@@ -30,6 +30,34 @@ body.dark #fixed-toolbar{background:#111a2a;border-top-color:#26364d}body.dark .
 body.dark{color-scheme:dark;--bg:#090e18;--panel:#111a2a;--panel2:#172338;--line:#26364d;--txt:#e6edf7;--muted:#91a3bb}
 body.dark #source{background:#151b25;color:#e4eaf4;caret-color:#e4eaf4}body.light #source{background:#fff;color:#182235;caret-color:#182235}
 body.dark .header,body.dark .ribbon,body.dark .status{background:#0d1523}body.dark .filebar{background:#101a2a;color:#91a3bb}body.dark .file-name{color:#d9e5f7}body.dark .editor-wrap,body.dark .CodeMirror,body.dark .CodeMirror-gutters{background:#151b25;color:#e4eaf4}body.dark .CodeMirror-gutters{border-right-color:#273246}body.dark .CodeMirror-linenumber{color:#64748b}body.dark #fixed-toolbar{background:#101a2a}body.dark .symbol-btn{background:#1b2940;color:#e6edf7;border-color:#30425d}body.dark .symbol-btn.prime-btn{background:#263c5d;color:#fff;border-color:#45648e}body.dark .group-title,body.dark .group button.section-toggle{background:#172338;color:#b9c8dc;border-color:#34435a}body.dark .group.expanded button.section-toggle{background:#263c5d;color:#fff;border-color:#3978f6}body.dark .group.expanded{background:#1b2940}body.light .header{background:#fff;color:#182235}body.light .ribbon{background:#e7edf6}body.light .filebar{background:#f1f5fb;color:#526176}body.light .file-name{color:#182235}body.light .editor-wrap,body.light .CodeMirror{background:#fff;color:#182235}body.light .CodeMirror-gutters{background:#f1f5fb}body.light #fixed-toolbar{background:#e8eef8}body.light .symbol-btn{background:#fff;color:#23344d;border-color:#c3cfdf}body.light .status{background:#e7edf6;color:#526176}
+
+/* Complete theme coverage: keep the entire IDE in one consistent palette. */
+html,body,.app{min-height:100%;background:var(--bg,#fff);color:var(--txt,#182235)}
+body.dark,body.dark .app{background:#090e18!important;color:#e6edf7!important;color-scheme:dark}
+body.dark .header,body.dark .ribbon,body.dark .filebar,body.dark .editor-wrap,body.dark .status,body.dark #fixed-toolbar{background-color:#0d1523!important;color:#e6edf7!important}
+body.dark .filebar{background:#101a2a!important}
+body.dark .editor-wrap,body.dark .CodeMirror,body.dark .CodeMirror-scroll,body.dark .CodeMirror-sizer,body.dark .CodeMirror-lines,body.dark .CodeMirror-code,body.dark #source{background:#151b25!important;color:#e4eaf4!important;caret-color:#e4eaf4!important}
+body.dark .CodeMirror-gutters{background:#101a2a!important;border-color:#27364d!important}
+body.dark .CodeMirror-linenumber{color:#91a3bb!important}
+body.dark .CodeMirror-cursor{border-left-color:#e4eaf4!important}
+body.dark .CodeMirror-selected,body.dark .CodeMirror-focused .CodeMirror-selected{background:#34445f!important}
+body.dark .header button,body.dark .ribbon button,body.dark .group button,body.dark select{background:#172338!important;color:#e6edf7!important;border-color:#34435a!important;color-scheme:dark}
+body.dark .group.expanded,body.dark .group.expanded button{background:#1b2940!important}
+body.dark #fixed-toolbar{border-top:1px solid #34435a!important}
+body.dark .symbol-btn{background:#1b2940!important;color:#e6edf7!important;border-color:#40516c!important}
+body.dark .status{color:#b9c8dc!important;border-color:#26364d!important}
+body.light,body.light .app{background:#fff!important;color:#182235!important;color-scheme:light}
+body.light .header{background:#fff!important;color:#182235!important}
+body.light .ribbon,body.light .filebar,body.light #fixed-toolbar,body.light .status{background:#e7edf6!important;color:#24344d!important}
+body.light .editor-wrap,body.light .CodeMirror,body.light .CodeMirror-scroll,body.light .CodeMirror-sizer,body.light .CodeMirror-lines,body.light .CodeMirror-code,body.light #source{background:#fff!important;color:#182235!important;caret-color:#182235!important}
+body.light .CodeMirror-gutters{background:#f1f5fb!important;border-color:#d5deea!important}
+body.light .CodeMirror-linenumber{color:#78879b!important}
+body.light .header button,body.light .ribbon button,body.light .group button,body.light select{color:#24344d!important;color-scheme:light}
+#fixed-toolbar{position:sticky!important;bottom:0!important;z-index:1000!important;width:100%!important;box-sizing:border-box!important;flex:0 0 auto!important;display:none;flex-direction:column!important;visibility:visible!important}
+body.editor-focused #fixed-toolbar{display:flex!important}
+#fixed-toolbar .symbol-row{display:flex!important;flex-wrap:nowrap!important;width:100%!important;min-width:0!important}
+#fixed-toolbar .symbol-btn{flex:1 1 0!important;min-width:0!important;touch-action:manipulation!important}
+
 </style></head><body class="light"><main class="app">
 <header class="header"><div class="brand">Nice<span>Java</span> IDE</div><div class="header-actions"><button id="themeBtn" aria-label="Theme">☼</button><button class="run" id="runBtn">▶ Run</button></div></header>
 <nav class="ribbon" aria-label="IDE tools">
@@ -65,7 +93,7 @@ body.dark .header,body.dark .ribbon,body.dark .status{background:#0d1523}body.da
   function call(method){try{if(!window.NativeIDE||typeof NativeIDE[method]!=='function'){show('Android bridge unavailable: '+method);return}show('Opening '+method+'…');NativeIDE[method]()}catch(err){show('Action error ('+method+'): '+err.message)}}
   if(b.id==='toolsBtn'){e.preventDefault();e.stopPropagation();call('tools');return}
   if(b.id==='runBtn'){e.preventDefault();e.stopPropagation();call('run');return}
-  if(b.id==='themeBtn'){e.preventDefault();document.body.classList.toggle('dark');document.body.classList.toggle('light');return}
+  if(b.id==='themeBtn'){e.preventDefault();var dark=!document.body.classList.contains('dark');document.body.classList.toggle('dark',dark);document.body.classList.toggle('light',!dark);b.textContent=dark?'☾':'☼';document.documentElement.style.colorScheme=dark?'dark':'light';window.dispatchEvent(new Event('resize'));return}
   if(b.classList.contains('section-toggle')){e.preventDefault();var group=b.closest('.group'),open=!group.classList.contains('expanded');document.querySelectorAll('.ribbon .group').forEach(function(g){g.classList.remove('expanded');var t=g.querySelector('.section-toggle');if(t)t.setAttribute('aria-expanded','false')});if(open){group.classList.add('expanded');b.setAttribute('aria-expanded','true')}return}
   if(b.hasAttribute('data-action')){
    e.preventDefault();var a=b.dataset.action,map={new:'newFile',open:'open',save:'save',saveas:'saveAs',files:'files',folders:'setupFolders',kotlin:'newKotlin',jdk:'installJdk',libs:'installLibraries'};
@@ -168,7 +196,9 @@ body.dark .header,body.dark .ribbon,body.dark .status{background:#0d1523}body.da
  });
  editor.on('change',sync);
  editor.on('focus',function(){document.body.classList.add('editor-focused')});
- editor.on('blur',function(){setTimeout(function(){if(!document.activeElement||!document.activeElement.closest('#fixed-toolbar'))document.body.classList.remove('editor-focused')},180)});
+ editor.on('blur',function(){setTimeout(function(){var a=document.activeElement,insideToolbar=!!(a&&a.closest&&a.closest('#fixed-toolbar')),insideEditor=!!(a&&a.closest&&a.closest('.CodeMirror'));if(!insideToolbar&&!insideEditor)document.body.classList.remove('editor-focused')},350)});
+ document.addEventListener('focusin',function(e){if(e.target&&e.target.closest&&e.target.closest('.CodeMirror'))document.body.classList.add('editor-focused')},true);
+ document.addEventListener('pointerdown',function(e){if(e.target&&e.target.closest&&e.target.closest('#fixed-toolbar'))e.preventDefault()},true);
  function insert(v,pair){let cur=editor.getCursor();editor.replaceSelection(v,'end');if(pair)editor.setCursor({line:cur.line,ch:cur.ch+1});editor.focus()}
  document.querySelectorAll('[data-insert]').forEach(b=>b.addEventListener('pointerdown',e=>{e.preventDefault();insert(b.getAttribute('data-insert'))}));
  document.querySelectorAll('[data-pair]').forEach(b=>b.addEventListener('pointerdown',e=>{e.preventDefault();insert(b.getAttribute('data-pair'),true)}));
