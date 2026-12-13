@@ -184,7 +184,6 @@ public class MainActivity extends Activity {
         public void selectLanguage(String language, String fileName, String sample) {
             runOnUiThread(() -> {
                 try {
-                    saveCurrentBeforeSwitch();
                     String extension;
                     String safeName;
                     switch (language == null ? "" : language.toLowerCase(java.util.Locale.ROOT)) {
@@ -202,7 +201,11 @@ public class MainActivity extends Activity {
                     if (!target.getPath().startsWith(root)) throw new IllegalArgumentException("Invalid workspace file name");
                     if (!target.exists()) writeText(target, sample == null ? "" : sample);
                     openWorkspaceFile(target);
-                    setIdeStatus(language.toUpperCase(java.util.Locale.ROOT) + " editor ready • " + target.getName());
+                    if (ideWebView != null) {
+                        String safeNameJson = org.json.JSONObject.quote(target.getName());
+                        ideWebView.evaluateJavascript("window.setFileName && window.setFileName(" + safeNameJson + ")", null);
+                    }
+                    setIdeStatus(language.toUpperCase(java.util.Locale.ROOT) + " workspace file active • " + target.getName());
                 } catch (Exception error) {
                     showConsoleResult(false, "Cannot switch editor: " + error.getMessage());
                 }
@@ -855,6 +858,38 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void importPickedDocument(Uri uri) throws Exception {
+        String displayName = "Untitled.txt";
+        try (Cursor cursor = getContentResolver().query(uri,
+                new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                int column = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);
+                if (column >= 0) {
+                    String value = cursor.getString(column);
+                    if (value != null && !value.trim().isEmpty()) displayName = value.trim();
+                }
+            }
+        }
+        displayName = displayName.replaceAll("[\\\\/:*?\\"<>|]", "_");
+        if (!displayName.contains(".")) displayName += ".txt";
+        File target = new File(workspace, displayName).getCanonicalFile();
+        String rootPath = workspace.getCanonicalPath() + File.separator;
+        if (!target.getPath().startsWith(rootPath)) throw new IllegalArgumentException("Invalid file name");
+        if (target.exists()) {
+            String name = displayName;
+            int dot = name.lastIndexOf('.');
+            String base = dot > 0 ? name.substring(0, dot) : name;
+            String ext = dot > 0 ? name.substring(dot) : ".txt";
+            int index = 2;
+            do { target = new File(workspace, base + " (" + index++ + ")" + ext); }
+            while (target.exists());
+        }
+        writeText(target, readUri(uri));
+        currentUri = null;
+        openWorkspaceFile(target);
+        status.setText("Opened workspace copy: " + target.getName());
+    }
+
     private void openDocument() {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
@@ -890,11 +925,7 @@ public class MainActivity extends Activity {
             getContentResolver().takePersistableUriPermission(uri,
                     data.getFlags() & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION));
             if (requestCode == REQUEST_OPEN) {
-                currentUri = uri;
-                currentFile = new File(workspace, "External.java");
-                setEditorText(readUri(uri));
-                status.setText("Opened external Java file");
-                updateFileLabel();
+                importPickedDocument(uri);
             } else if (requestCode == REQUEST_SAVE_AS) {
                 currentUri = uri;
                 writeUri(uri, editor.getText().toString());
@@ -911,10 +942,7 @@ public class MainActivity extends Activity {
     private void handlePickedUri(int requestCode, Uri uri) {
         try {
             if (requestCode == REQUEST_OPEN) {
-                currentUri = uri;
-                currentFile = new File(workspace, "External.java");
-                setEditorText(readUri(uri));
-                status.setText("Opened external Java file");
+                importPickedDocument(uri);
             } else if (requestCode == REQUEST_SAVE_AS) {
                 currentUri = uri;
                 writeUri(uri, editor.getText().toString());
