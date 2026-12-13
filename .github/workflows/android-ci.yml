@@ -42,7 +42,7 @@ jobs:
             throw new Error('Inline CodeMirror bundle marker is missing');
           }
           new vm.Script(fs.readFileSync(assetDir + 'codemirror.min.js', 'utf8'));
-          const scripts = [...html.matchAll(/<script>([\\s\\S]*?)<\\/script>/g)];
+          const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
           if (scripts.length !== 3) throw new Error('Expected startup bootstrap, inline CodeMirror and IDE controller scripts');
           for (const script of scripts) new vm.Script(script[1]);
           if (!scripts[1][1].includes('CodeMirror')) throw new Error('Inline CodeMirror bundle is missing');
