@@ -506,6 +506,7 @@ public class MainActivity extends Activity {
                         // The Android-packaged launcher needs libjli.so from JDK lib/.
                         java.util.Map<String, String> toolEnv = toolBuilder.environment();
                         toolEnv.put("JAVA_HOME", jdkHome.getAbsolutePath());
+                        toolEnv.put("JAVA_TOOL_OPTIONS", "-XX:-UseCompressedOops -Xint");
                         toolEnv.put("PATH", new File(jdkHome, "bin").getAbsolutePath() + ":" + toolEnv.get("PATH"));
                         String jdkLib = new File(jdkHome, "lib").getAbsolutePath();
                         String jdkServer = new File(jdkHome, "lib/server").getAbsolutePath();
@@ -1013,7 +1014,9 @@ public class MainActivity extends Activity {
         File home = jdkHome;
         File java = home == null ? null : new File(home, "bin/java");
         File javac = home == null ? null : new File(home, "bin/javac");
-        File modules = home == null ? null : new File(home, "lib/modules");
+        File modules = home == null ? null : new File(home, "modules");
+        File baseModuleJar = home == null ? null : new File(home, "lib/jars/java.base.jar");
+        File jvmLibrary = home == null ? null : new File(home, "lib/server/libjvm.so");
         File nativeDir = new File(getApplicationInfo().nativeLibraryDir);
         File javaLauncher = new File(nativeDir, "libnicejava.so");
         File javacLauncher = new File(nativeDir, "libnicejavac.so");
@@ -1025,23 +1028,34 @@ public class MainActivity extends Activity {
         android.util.Log.i("NiceJava-JDK", "[DIAG][JDK][" + stage + "] javac=" +
                 (javac != null && javac.isFile()) + ", executable=" +
                 (javac != null && javac.canExecute()) + ", path=" + javac);
-        android.util.Log.i("NiceJava-JDK", "[DIAG][JDK][" + stage + "] lib/modules=" +
-                (modules != null && modules.isFile()) + ", bytes=" +
-                (modules != null && modules.isFile() ? modules.length() : 0) + ", path=" + modules);
+        android.util.Log.i("NiceJava-JDK", "[DIAG][JDK][" + stage + "] modulesDir=" +
+                (modules != null && modules.isDirectory()) + ", path=" + modules);
+        android.util.Log.i("NiceJava-JDK", "[DIAG][JDK][" + stage + "] javaBaseJar=" +
+                (baseModuleJar != null && baseModuleJar.isFile()) + ", bytes=" +
+                (baseModuleJar != null && baseModuleJar.isFile() ? baseModuleJar.length() : 0));
+        android.util.Log.i("NiceJava-JDK", "[DIAG][JDK][" + stage + "] libjvm=" +
+                (jvmLibrary != null && jvmLibrary.isFile()));
         android.util.Log.i("NiceJava-JDK", "[DIAG][JDK][" + stage + "] nativeLibraryDir=" +
                 nativeDir.getAbsolutePath() + ", javaLauncher=" + javaLauncher.isFile() +
                 "/" + javaLauncher.canExecute() + ", javacLauncher=" +
                 javacLauncher.isFile() + "/" + javacLauncher.canExecute());
         android.util.Log.i("NiceJava-JDK", "[DIAG][JDK][" + stage + "] installed=" +
                 (java != null && java.isFile() && javac != null && javac.isFile() &&
-                        modules != null && modules.isFile()));
+                        modules != null && modules.isDirectory() &&
+                        baseModuleJar != null && baseModuleJar.isFile() &&
+                        jvmLibrary != null && jvmLibrary.isFile()));
     }
 
     private boolean isJdkInstalled() {
         File java = new File(jdkHome, "bin/java");
         File javac = new File(jdkHome, "bin/javac");
-        File runtime = new File(jdkHome, "lib/modules");
-        return java.isFile() && javac.isFile() && runtime.isFile();
+        // MobileStudio's Android/Bionic OpenJDK uses modules/ plus
+        // lib/jars/*.jar; it does not ship the desktop lib/modules jimage.
+        File modules = new File(jdkHome, "modules");
+        File baseModuleJar = new File(jdkHome, "lib/jars/java.base.jar");
+        File jvmLibrary = new File(jdkHome, "lib/server/libjvm.so");
+        return java.isFile() && javac.isFile() && modules.isDirectory()
+                && baseModuleJar.isFile() && jvmLibrary.isFile();
     }
 
     private File getJavaLibrariesDirectory() {
@@ -1257,14 +1271,19 @@ public class MainActivity extends Activity {
                 }
                 File javaBinary = new File(jdkHome, "bin/java");
                 File javacBinary = new File(jdkHome, "bin/javac");
-                File modulesFile = new File(jdkHome, "lib/modules");
+                File modulesDirectory = new File(jdkHome, "modules");
+                File baseModuleJar = new File(jdkHome, "lib/jars/java.base.jar");
+                File jvmLibrary = new File(jdkHome, "lib/server/libjvm.so");
                 if (javaBinary.isFile()) javaBinary.setExecutable(true, false);
                 if (javacBinary.isFile()) javacBinary.setExecutable(true, false);
-                if (!javaBinary.isFile() || !javacBinary.isFile() || !modulesFile.isFile()) {
-                    throw new IllegalStateException("Extracted JDK is incomplete. java=" +
+                if (!javaBinary.isFile() || !javacBinary.isFile() ||
+                        !modulesDirectory.isDirectory() || !baseModuleJar.isFile() || !jvmLibrary.isFile()) {
+                    throw new IllegalStateException("Extracted Android JDK is incomplete. java=" +
                             javaBinary.isFile() + " (" + javaBinary.getAbsolutePath() + ")" +
                             ", javac=" + javacBinary.isFile() + " (" + javacBinary.getAbsolutePath() + ")" +
-                            ", lib/modules=" + modulesFile.isFile() +
+                            ", modules directory=" + modulesDirectory.isDirectory() +
+                            ", java.base.jar=" + baseModuleJar.isFile() +
+                            ", libjvm.so=" + jvmLibrary.isFile() +
                             ". Extracted folder: " + jdkHome.getAbsolutePath());
                 }
                 if (!javaBinary.canExecute() || !javacBinary.canExecute()) {
@@ -1882,6 +1901,7 @@ public class MainActivity extends Activity {
             builder.redirectOutput(outputFile);
             java.util.Map<String, String> env = builder.environment();
             env.put("JAVA_HOME", jdkHome.getAbsolutePath());
+            env.put("JAVA_TOOL_OPTIONS", "-XX:-UseCompressedOops -Xint");
             env.put("PATH", new File(jdkHome, "bin").getAbsolutePath() + ":" + env.get("PATH"));
             String lib = new File(jdkHome, "lib").getAbsolutePath();
             String server = new File(jdkHome, "lib/server").getAbsolutePath();
