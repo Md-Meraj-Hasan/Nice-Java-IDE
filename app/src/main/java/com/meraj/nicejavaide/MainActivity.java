@@ -199,13 +199,24 @@ public class MainActivity extends Activity {
                     File target = new File(workspace, name).getCanonicalFile();
                     String root = workspace.getCanonicalPath() + File.separator;
                     if (!target.getPath().startsWith(root)) throw new IllegalArgumentException("Invalid workspace file name");
+                    android.util.Log.i("NiceIDE-Language", "[DIAG][LANGUAGE] requested=" + language + ", target=" + target.getAbsolutePath() + ", previous=" + currentFile);
                     if (!target.exists()) writeText(target, sample == null ? "" : sample);
-                    openWorkspaceFile(target);
+                    // Do not use openWorkspaceFile() here: it intentionally catches
+                    // errors for menu callers, which hid failed language switches.
+                    // Complete the switch atomically and surface any failure below.
+                    saveCurrentBeforeSwitch();
+                    String targetText = readText(target);
+                    currentFile = target;
+                    currentUri = null;
+                    addOpenTab(target);
+                    setEditorText(targetText);
+                    updateFileLabel();
                     if (ideWebView != null) {
                         String safeNameJson = org.json.JSONObject.quote(target.getName());
                         ideWebView.evaluateJavascript("window.setFileName && window.setFileName(" + safeNameJson + ")", null);
                     }
                     setIdeStatus(language.toUpperCase(java.util.Locale.ROOT) + " workspace file active • " + target.getName());
+                    android.util.Log.i("NiceIDE-Language", "[DIAG][LANGUAGE] active=" + currentFile.getName() + ", extension=" + getCurrentExtension() + ", chars=" + targetText.length());
                 } catch (Exception error) {
                     showConsoleResult(false, "Cannot switch editor: " + error.getMessage());
                 }
@@ -1950,7 +1961,7 @@ public class MainActivity extends Activity {
     }
 
     private String runJdkCommand(File executable, String... args) throws Exception {
-        return runJdkCommand(executable, 30, args);
+        return runJdkCommand(executable, 120, args);
     }
 
     private String runJdkCommand(File executable, int timeoutSeconds, String... args) throws Exception {
@@ -1987,7 +1998,8 @@ public class MainActivity extends Activity {
             builder.redirectOutput(outputFile);
             java.util.Map<String, String> env = builder.environment();
             env.put("JAVA_HOME", jdkHome.getAbsolutePath());
-            env.put("JAVA_TOOL_OPTIONS", "-XX:-UseCompressedOops -Xint");
+            // Avoid -Xint: interpreted-only HotSpot makes javac dramatically slower on phones.
+            env.put("JAVA_TOOL_OPTIONS", "-XX:-UseCompressedOops");
             env.put("PATH", new File(jdkHome, "bin").getAbsolutePath() + ":" + env.get("PATH"));
             String lib = new File(jdkHome, "lib").getAbsolutePath();
             String server = new File(jdkHome, "lib/server").getAbsolutePath();
