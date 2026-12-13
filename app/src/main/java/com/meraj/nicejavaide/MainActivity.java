@@ -2006,6 +2006,10 @@ public class MainActivity extends Activity {
         File outputFile = File.createTempFile("nicejava-process-", ".log", getCacheDir());
         Process process = null;
         try {
+            android.util.Log.i("NiceJava-JDK", "[DIAG][PROCESS_START] tool=" + toolName +
+                    ", command=" + command + ", timeoutSeconds=" + timeoutSeconds +
+                    ", javaHome=" + jdkHome + ", nativeDir=" + nativeDir +
+                    ", abi=" + java.util.Arrays.toString(Build.SUPPORTED_ABIS));
             ProcessBuilder builder = new ProcessBuilder(command);
             builder.directory(getFilesDir());
             builder.redirectErrorStream(true);
@@ -2052,10 +2056,14 @@ public class MainActivity extends Activity {
                 process.destroy();
                 if (!process.waitFor(2, TimeUnit.SECONDS)) process.destroyForcibly();
                 String partial = outputFile.isFile() ? readText(outputFile) : "";
+                android.util.Log.e("NiceJava-JDK", "[DIAG][PROCESS_TIMEOUT] tool=" + toolName +
+                        ", seconds=" + timeoutSeconds + ", partialOutput=" + partial);
                 throw new IllegalStateException("JDK command timed out after " + timeoutSeconds +
                         " seconds: " + executable.getName() + (partial.isEmpty() ? "" : "\n" + partial));
             }
             String output = outputFile.isFile() ? readText(outputFile) : "";
+            android.util.Log.i("NiceJava-JDK", "[DIAG][PROCESS_EXIT] tool=" + toolName +
+                    ", exitCode=" + process.exitValue() + ", output=" + output);
             if (process.exitValue() != 0) {
                 throw new IllegalStateException(executable.getName() + " exited with code " +
                         process.exitValue() + ": " + output);
