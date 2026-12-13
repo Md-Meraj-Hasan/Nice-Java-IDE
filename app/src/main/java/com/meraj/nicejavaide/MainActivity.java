@@ -1574,15 +1574,54 @@ public class MainActivity extends Activity {
             web.setWebViewClient(new android.webkit.WebViewClient());
             web.setWebChromeClient(new android.webkit.WebChromeClient());
 
-            android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(this)
-                    .setTitle("Web Preview • " + htmlFile.getName())
-                    .setView(web)
-                    .setPositiveButton("Close", null)
-                    .create();
+            boolean darkTheme = getSharedPreferences("nicejava_ide", MODE_PRIVATE)
+                    .getBoolean("dark_theme", false);
+            int headerColor = darkTheme ? 0xFF111827 : 0xFFE7EDF6;
+            int titleColor = darkTheme ? 0xFFE5E7EB : 0xFF1F2937;
+            int pageColor = darkTheme ? 0xFF090E18 : 0xFFF2F5FA;
+
+            android.app.Dialog[] dialogHolder = new android.app.Dialog[1];
+            LinearLayout previewRoot = new LinearLayout(this);
+            previewRoot.setOrientation(LinearLayout.VERTICAL);
+            previewRoot.setBackgroundColor(pageColor);
+
+            // Keep preview controls in their own header, outside the webpage viewport.
+            LinearLayout previewHeader = new LinearLayout(this);
+            previewHeader.setGravity(Gravity.CENTER_VERTICAL);
+            previewHeader.setPadding(dp(16), dp(6), dp(8), dp(6));
+            previewHeader.setBackgroundColor(headerColor);
+
+            TextView previewTitle = new TextView(this);
+            previewTitle.setText("LIVE PREVIEW");
+            previewTitle.setTextColor(titleColor);
+            previewTitle.setTextSize(16);
+            previewTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+            previewHeader.addView(previewTitle, new LinearLayout.LayoutParams(0, dp(48), 1f));
+
+            Button closePreview = new Button(this);
+            closePreview.setText("✕");
+            closePreview.setAllCaps(false);
+            closePreview.setTextSize(20);
+            closePreview.setMinWidth(dp(48));
+            closePreview.setOnClickListener(v -> {
+                if (dialogHolder[0] != null) dialogHolder[0].dismiss();
+            });
+            previewHeader.addView(closePreview, new LinearLayout.LayoutParams(dp(52), dp(48)));
+            previewRoot.addView(previewHeader, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(60)));
+            previewRoot.addView(web, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+
+            android.app.Dialog dialog = new android.app.Dialog(this,
+                    android.R.style.Theme_Material_NoActionBar_Fullscreen);
+            dialogHolder[0] = dialog;
+            dialog.setContentView(previewRoot);
             dialog.setOnDismissListener(d -> web.destroy());
             dialog.show();
-            dialog.getWindow().setLayout(android.view.WindowManager.LayoutParams.MATCH_PARENT,
-                    android.view.WindowManager.LayoutParams.MATCH_PARENT);
+            if (dialog.getWindow() != null) {
+                dialog.getWindow().setLayout(android.view.WindowManager.LayoutParams.MATCH_PARENT,
+                        android.view.WindowManager.LayoutParams.MATCH_PARENT);
+            }
 
             // Load the saved HTML file directly so relative CSS, JS, images and other
             // workspace assets resolve from the same project directory.
@@ -1592,7 +1631,6 @@ public class MainActivity extends Activity {
             status.setText("Web preview error: " + e.getMessage());
         }
     }
-
 
     private File getKotlinCompilerHome() {
         return new File(getFilesDir(), "kotlin-compiler/kotlinc");
@@ -1693,7 +1731,7 @@ public class MainActivity extends Activity {
                             "-script", currentFile.getAbsolutePath());
                     success = true;
                     report = "KOTLIN SCRIPT SUCCESSFUL\n\n" +
-                            (output.isEmpty() ? "(Script finished with no output)" : output);
+                            (output.trim().isEmpty() ? "(Script finished with no output)" : cleanProgramOutput(output));
                 } else {
                     List<File> sources = new ArrayList<>();
                     collectKotlinFiles(workspace, sources);
@@ -1907,8 +1945,10 @@ public class MainActivity extends Activity {
         if (output == null || output.trim().isEmpty()) return "Program finished with no output.";
         StringBuilder cleaned = new StringBuilder();
         for (String line : output.split("\\r?\\n")) {
-            // Hide Android linker DT_RPATH warnings; these are not program output.
-            if (line.startsWith("WARNING: linker: Warning:")) continue;
+            String trimmed = line.trim();
+            // Hide JVM environment banners and Android linker warnings; neither is user output.
+            if (trimmed.startsWith("Picked up JAVA_TOOL_OPTIONS:")) continue;
+            if (trimmed.startsWith("WARNING: linker: Warning:")) continue;
             if (cleaned.length() > 0) cleaned.append('\n');
             cleaned.append(line);
         }
