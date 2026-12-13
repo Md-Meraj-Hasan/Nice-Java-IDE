@@ -80,7 +80,13 @@ jobs:
             fi
             echo "[DIAG][JDK][PASS] Android JDK component: $required"
           done
-          module_count=$(grep -Ec '^jdk/modules/[^/]+/module-info\.class
+          module_count=$(grep -Ec '^jdk/modules/[^/]+/module-info[.]class$' "$listing" || true)
+          if [ "$module_count" -lt 2 ]; then
+            echo "[DIAG][JDK][FAIL] Exploded module tree has only $module_count module descriptors"
+            exit 1
+          fi
+          echo "[DIAG][JDK][PASS] Exploded module descriptors: $module_count"
+          echo "[DIAG][JDK][INFO] Android JDK layout is modules/ + lib/jars/*.jar (not desktop lib/modules jimage)"
 
       - name: Build debug APK (retry transient repository failures)
         shell: bash
@@ -109,16 +115,7 @@ jobs:
           name: Nice-Java-IDE-debug
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-          retention-days: 14
- "$listing" || true)
-          if [ "$module_count" -lt 2 ]; then
-            echo "[DIAG][JDK][FAIL] Exploded module tree has only $module_count module descriptors"
-            exit 1
-          fi
-          echo "[DIAG][JDK][PASS] Exploded module descriptors: $module_count"
-          echo "[DIAG][JDK][INFO] Android JDK layout is modules/ + lib/jars/*.jar (not desktop lib/modules jimage)"
-
-      - name: Build debug APK (retry transient repository failures)
+          retention-days: 14      - name: Build debug APK (retry transient repository failures)
         shell: bash
         run: |
           set +e
