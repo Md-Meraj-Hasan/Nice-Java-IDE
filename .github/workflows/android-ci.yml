@@ -64,19 +64,41 @@ jobs:
         with:
           gradle-version: '8.13'
 
-      - name: Diagnose alternate OpenJDK complete archive layout
+      - name: Diagnose all OpenJDK ARM64 archive layouts
         shell: bash
         run: |
           set -euo pipefail
-          archive="$RUNNER_TEMP/jdk21-android-arm64-complete.tar.gz"
-          url="https://github.com/MobileStudio-AndroidIDE/MobileStudio_AndroidIDE/releases/download/jdk21-android-21.0.14/jdk21-android-arm64-complete.tar.gz"
-          echo "[DIAG][JDK][ALT] Downloading alternate complete archive for inspection only"
-          curl --fail --location --retry 3 --output "$archive" "$url"
-          echo "c157a2955da2c52da62e372e67194dd96243b15ddf203cd22b94d9842fd867bc  $archive" | sha256sum --check
-          echo "[DIAG][JDK][ALT] Candidate runtime layout:"
-          tar -tzf "$archive" | grep -E '(^|/)(bin/(java|javac|jlink)|lib/modules|lib/server/libjvm\\.so|modules/java\\.base/module-info\\.class|lib/jars/java\\.base\\.jar|jmods/java\\.base\\.jmod)(/|$)' | head -80 || true
-          echo "[DIAG][JDK][ALT] Archive top-level entries:"
-          tar -tzf "$archive" | awk -F/ 'NF <= 2 {print}' | sort -u | head -80
+          inspect_jdk_archive() {
+            local label="$1" file="$2"
+            echo "[DIAG][JDK][CANDIDATE] ===== $label ====="
+            local listing="$RUNNER_TEMP/\${label}.listing"
+            tar -tzf "$file" > "$listing"
+            echo "[DIAG][JDK][CANDIDATE] Top-level roots:"
+            awk -F/ 'NF {print $1}' "$listing" | sort -u | head -40
+            echo "[DIAG][JDK][CANDIDATE] Runtime file paths:"
+            grep -E '(^|/)(bin/(java|javac|jlink)|lib/modules/?|lib/server/libjvm\.so|lib/jars/java\.base\.jar|jmods/java\.base\.jmod)$' "$listing" | sort -u || true
+            echo "[DIAG][JDK][CANDIDATE] lib/modules TAR entry type (d=directory, -=regular file):"
+            tar -tvzf "$file" | awk '$NF ~ /(^|\/)lib/modules\/?$/ {print; found=1} END {if (!found) print "<no exact lib/modules entry>"}'
+            echo "[DIAG][JDK][CANDIDATE] JDK launcher entries:"
+            grep -E '(^|/)bin/(java|javac)$' "$listing" | head -10 || true
+          }
+          complete="$RUNNER_TEMP/jdk21-android-arm64-complete.tar.gz"
+          curl --fail --location --retry 3 --silent --show-error --output "$complete" "https://github.com/MobileStudio-AndroidIDE/MobileStudio_AndroidIDE/releases/download/jdk21-android-21.0.14/jdk21-android-arm64-complete.tar.gz"
+          echo "c157a2955da2c52da62e372e67194dd96243b15ddf203cd22b94d9842fd867bc  $complete" | sha256sum --check
+          inspect_jdk_archive complete "$complete"
+          for candidate in final fixed v2; do
+            case "$candidate" in
+              final) expected="3eec4ed966f0adea9510e30e3393aeca3fab4c051c1575000d4ca41c4a7f752a" ;;
+              fixed) expected="b823ed8c66b2c25da6313194e7dcc7aafe1bb41c88f2ca568aac32482ef8ce61" ;;
+              v2) expected="d74bece29c0e2755115d2b84134192511a8c95446ae9e2ea5d8b38b4e2510b22" ;;
+            esac
+            candidate_archive="$RUNNER_TEMP/jdk21-android-arm64-$candidate.tar.gz"
+            candidate_url="https://github.com/MobileStudio-AndroidIDE/MobileStudio_AndroidIDE/releases/download/jdk21-android-21.0.14/jdk21-android-arm64-$candidate.tar.gz"
+            echo "[DIAG][JDK][CANDIDATE] Downloading $candidate archive for inspection only"
+            curl --fail --location --retry 3 --silent --show-error --output "$candidate_archive" "$candidate_url"
+            echo "$expected  $candidate_archive" | sha256sum --check
+            inspect_jdk_archive "$candidate" "$candidate_archive"
+          done
 
       - name: Build debug APK (retry transient repository failures)
         shell: bash
