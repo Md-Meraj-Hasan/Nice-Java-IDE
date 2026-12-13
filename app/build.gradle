@@ -288,6 +288,47 @@ tasks.register('verifyPackagedJdkAsset') {
                 throw new GradleException("Expected exactly one full-size JDK archive (assets/jdk21-android.tar.gz or assets/jdk21-android.tar). Found: ${candidates}")
             }
             logger.lifecycle("[DIAG][JDK][PASS] Full OpenJDK archive packaged: ${entry.name} (${entry.size} bytes)")
+
+            // Verify the bytes as Android actually stored them in the APK.
+            // aapt may inflate a .tar.gz asset and rename it to .tar.
+            def packagedJdk = File.createTempFile('nicejava-apk-jdk-', '.tar')
+            try {
+                zip.getInputStream(entry).withCloseable { input ->
+                    packagedJdk.withOutputStream { output -> input.transferTo(output) }
+                }
+                boolean packagedIsGzip = false
+                packagedJdk.withInputStream { input ->
+                    int first = input.read()
+                    int second = input.read()
+                    packagedIsGzip = first == 0x1f && second == 0x8b
+                }
+                logger.lifecycle("[DIAG][JDK][PASS] APK JDK payload format: " +
+                        (packagedIsGzip ? 'gzip TAR' : 'plain TAR') +
+                        " (matches Android extraction magic-byte detection)")
+                def packagedListing = new ByteArrayOutputStream()
+                exec {
+                    commandLine 'tar', packagedIsGzip ? '-tzf' : '-tf', packagedJdk.absolutePath
+                    standardOutput = packagedListing
+                }
+                def packagedEntries = packagedListing.toString('UTF-8').readLines()
+                ['jdk/bin/java', 'jdk/bin/javac', 'jdk/modules/', 'jdk/lib/jars/java.base.jar',
+                 'jdk/lib/server/libjvm.so', 'jdk/lib/libjli.so'].each { required ->
+                    if (!packagedEntries.any { it == required }) {
+                        throw new GradleException("[DIAG][JDK][FAIL] APK's embedded JDK payload is missing: ${required}")
+                    }
+                    logger.lifecycle("[DIAG][JDK][PASS] Embedded APK JDK component: ${required}")
+                }
+                def packagedModuleCount = packagedEntries.count {
+                    it.startsWith('jdk/modules/') && it.endsWith('/module-info.class')
+                }
+                if (packagedModuleCount < 2) {
+                    throw new GradleException("[DIAG][JDK][FAIL] APK's embedded module tree is incomplete: ${packagedModuleCount} descriptors")
+                }
+                logger.lifecycle("[DIAG][JDK][PASS] Embedded APK module descriptors: ${packagedModuleCount}")
+            } finally {
+                packagedJdk.delete()
+            }
+
             def tarListing = new ByteArrayOutputStream()
             exec {
                 commandLine 'tar', '-tzf', jdkArchive.asFile.absolutePath
