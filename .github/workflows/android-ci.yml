@@ -64,43 +64,59 @@ jobs:
         with:
           gradle-version: '8.13'
 
-      - name: Diagnose all OpenJDK ARM64 archive layouts
+      - name: Verify Android OpenJDK 21 archive layout
         shell: bash
         run: |
           set -euo pipefail
-          inspect_jdk_archive() {
-            local label="$1" file="$2"
-            echo "[DIAG][JDK][CANDIDATE] ===== $label ====="
-            local listing="$RUNNER_TEMP/${label}.listing"
-            tar -tzf "$file" > "$listing"
-            echo "[DIAG][JDK][CANDIDATE] Top-level roots:"
-            awk -F/ 'NF {print $1}' "$listing" | sort -u | head -40
-            echo "[DIAG][JDK][CANDIDATE] Runtime file paths:"
-            grep -E '(^|/)(bin/(java|javac|jlink)|lib/modules/?|lib/server/libjvm\.so|lib/jars/java\.base\.jar|jmods/java\.base\.jmod)$' "$listing" | sort -u || true
-            echo "[DIAG][JDK][CANDIDATE] lib/modules TAR entry type (d=directory, -=regular file):"
-            if ! tar -tvzf "$file" | grep -E 'lib/modules/?$'; then
-              echo "<no exact lib/modules entry>"
+          archive="$RUNNER_TEMP/jdk21-android-arm64.tar.gz"
+          curl --fail --location --retry 3 --silent --show-error --output "$archive" "https://github.com/MobileStudio-AndroidIDE/MobileStudio_AndroidIDE/releases/download/jdk21-android-21.0.14/jdk21-android-arm64.tar.gz"
+          echo "110d6192f43b55607d66cfc6e277a0ec3327c0a75f38172ee7388945b97ce091  $archive" | sha256sum --check
+          listing="$RUNNER_TEMP/jdk21-android.listing"
+          tar -tzf "$archive" > "$listing"
+          for required in jdk/bin/java jdk/bin/javac jdk/modules/ jdk/lib/jars/java.base.jar jdk/lib/server/libjvm.so jdk/lib/libjli.so; do
+            if ! grep -Fxq "$required" "$listing"; then
+              echo "[DIAG][JDK][FAIL] Missing Android JDK component: $required"
+              exit 1
             fi
-            echo "[DIAG][JDK][CANDIDATE] JDK launcher entries:"
-            grep -E '(^|/)bin/(java|javac)$' "$listing" | head -10 || true
-          }
-          complete="$RUNNER_TEMP/jdk21-android-arm64-complete.tar.gz"
-          curl --fail --location --retry 3 --silent --show-error --output "$complete" "https://github.com/MobileStudio-AndroidIDE/MobileStudio_AndroidIDE/releases/download/jdk21-android-21.0.14/jdk21-android-arm64-complete.tar.gz"
-          echo "c157a2955da2c52da62e372e67194dd96243b15ddf203cd22b94d9842fd867bc  $complete" | sha256sum --check
-          inspect_jdk_archive complete "$complete"
-          for candidate in final fixed v2; do
-            case "$candidate" in
-              final) expected="3eec4ed966f0adea9510e30e3393aeca3fab4c051c1575000d4ca41c4a7f752a" ;;
-              fixed) expected="b823ed8c66b2c25da6313194e7dcc7aafe1bb41c88f2ca568aac32482ef8ce61" ;;
-              v2) expected="d74bece29c0e2755115d2b84134192511a8c95446ae9e2ea5d8b38b4e2510b22" ;;
-            esac
-            candidate_archive="$RUNNER_TEMP/jdk21-android-arm64-$candidate.tar.gz"
-            candidate_url="https://github.com/MobileStudio-AndroidIDE/MobileStudio_AndroidIDE/releases/download/jdk21-android-21.0.14/jdk21-android-arm64-$candidate.tar.gz"
-            echo "[DIAG][JDK][CANDIDATE] Downloading $candidate archive for inspection only"
-            curl --fail --location --retry 3 --silent --show-error --output "$candidate_archive" "$candidate_url"
-            echo "$expected  $candidate_archive" | sha256sum --check
-            inspect_jdk_archive "$candidate" "$candidate_archive"
+            echo "[DIAG][JDK][PASS] Android JDK component: $required"
           done
+          module_count=$(grep -Ec '^jdk/modules/[^/]+/module-info\.class
+
+      - name: Build debug APK (retry transient repository failures)
+        shell: bash
+        run: |
+          set +e
+          for attempt in 1 2 3 4; do
+            echo "Gradle build attempt ${attempt}/4"
+            echo "[DIAG] Starting APK build with CodeMirror + full OpenJDK package verification"
+            gradle --no-daemon --console=plain --warning-mode all :app:assembleDebug
+            status=$?
+            if [ "$status" -eq 0 ]; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 4 ]; then
+              delay=$((attempt * 20))
+              echo "Build failed (exit $status); waiting ${delay}s before retry."
+              sleep "$delay"
+            fi
+          done
+          echo "Gradle build failed after 4 attempts."
+          exit "$status"
+      
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: Nice-Java-IDE-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+ "$listing" || true)
+          if [ "$module_count" -lt 2 ]; then
+            echo "[DIAG][JDK][FAIL] Exploded module tree has only $module_count module descriptors"
+            exit 1
+          fi
+          echo "[DIAG][JDK][PASS] Exploded module descriptors: $module_count"
+          echo "[DIAG][JDK][INFO] Android JDK layout is modules/ + lib/jars/*.jar (not desktop lib/modules jimage)"
 
       - name: Build debug APK (retry transient repository failures)
         shell: bash
