@@ -50,6 +50,12 @@ jobs:
           if (!html.includes("languageSelect.addEventListener('change'")) {
             throw new Error('Language selector change handler is missing');
           }
+          if (!html.includes('body.codemirror-ready #source{')) {
+            throw new Error('CodeMirror-ready textarea selector is malformed or missing');
+          }
+          if (!html.includes('.editor-wrap{position:relative') || !html.includes('flex:1 1 0;height:0')) {
+            throw new Error('Editor flex sizing contract is missing');
+          }
           console.log('CodeMirror assets, controller syntax and Java/Kotlin/HTML/CSS/JS selector verified');
           NODE
 
