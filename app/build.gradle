@@ -294,10 +294,29 @@ tasks.register('verifyPackagedJdkAsset') {
                 standardOutput = tarListing
             }
             def jdkEntries = tarListing.toString('UTF-8').readLines()
+            def moduleCandidates = jdkEntries.findAll {
+                def lower = it.toLowerCase(java.util.Locale.ROOT)
+                lower.contains('module') || lower.contains('jimage') || lower.endsWith('/lib/modules')
+            }
+            def jdkLibEntries = jdkEntries.findAll {
+                it.startsWith('jdk/lib/') || it.contains('/lib/')
+            }.take(80)
+            logger.lifecycle("[DIAG][JDK][LAYOUT] Archive root entries: " +
+                    jdkEntries.findAll { it.count('/') <= 1 }.take(80))
+            logger.lifecycle("[DIAG][JDK][LAYOUT] JDK lib entries (first 80): " + jdkLibEntries)
+            logger.lifecycle("[DIAG][JDK][LAYOUT] Module-related entries: " +
+                    (moduleCandidates.isEmpty() ? '<none>' : moduleCandidates.take(120)))
             ['bin/java', 'bin/javac', 'lib/modules'].each { required ->
                 def match = jdkEntries.find { it == required || it.endsWith('/' + required) }
-                if (match == null) throw new GradleException("[DIAG][JDK][FAIL] Full JDK archive is missing ${required}")
-                logger.lifecycle("[DIAG][JDK][PASS] Archive contains ${match}")
+                if (match == null) {
+                    logger.lifecycle("[DIAG][JDK][FAIL] Archive is missing expected relative path: ${required}")
+                } else {
+                    logger.lifecycle("[DIAG][JDK][PASS] Archive contains ${match}")
+                }
+            }
+            def moduleMatch = jdkEntries.find { it == 'lib/modules' || it.endsWith('/lib/modules') }
+            if (moduleMatch == null) {
+                throw new GradleException("[DIAG][JDK][FAIL] Full JDK archive is missing lib/modules; inspect preceding LAYOUT diagnostics before choosing a different archive or path")
             }
             ['libnicejava.so', 'libnicejavac.so'].each { launcher ->
                 def nativeEntry = zip.getEntry('lib/arm64-v8a/' + launcher)
