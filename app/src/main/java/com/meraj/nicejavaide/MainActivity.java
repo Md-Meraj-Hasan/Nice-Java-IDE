@@ -145,7 +145,11 @@ public class MainActivity extends Activity {
                         "var src=document.getElementById('source');var st=document.getElementById('status');" +
                         "return JSON.stringify({url:location.href,readyState:document.readyState," +
                         "codeMirror:typeof cm,fromTextArea:!!(cm&&cm.fromTextArea),editorNode:!!ed," +
-                        "sourceTextarea:!!src,status:st?st.textContent:'missing'});})()",
+                        "sourceTextarea:!!src,status:st?st.textContent:'missing'," +
+                        "editorWidth:ed?Math.round(ed.getBoundingClientRect().width):0," +
+                        "editorHeight:ed?Math.round(ed.getBoundingClientRect().height):0," +
+                        "cmReady:document.body.classList.contains('codemirror-ready')," +
+                        "cmTextArea:!!(ed&&ed.querySelector('textarea'))});})()",
                         result -> android.util.Log.i("NiceJava-WebView", "Startup diagnostics: " + result)), 500);
             }
         });
@@ -161,6 +165,7 @@ public class MainActivity extends Activity {
         setContentView(root);
 
         jdkHome = new File(getFilesDir(), "openjdk-21");
+        logJdkDiagnostics("APP_START");
         ideWebView.loadUrl("file:///android_asset/ide/index.html");
     }
 
@@ -1004,6 +1009,34 @@ public class MainActivity extends Activity {
                 .show();
     }
 
+    private void logJdkDiagnostics(String stage) {
+        File home = jdkHome;
+        File java = home == null ? null : new File(home, "bin/java");
+        File javac = home == null ? null : new File(home, "bin/javac");
+        File modules = home == null ? null : new File(home, "lib/modules");
+        File nativeDir = new File(getApplicationInfo().nativeLibraryDir);
+        File javaLauncher = new File(nativeDir, "libnicejava.so");
+        File javacLauncher = new File(nativeDir, "libnicejavac.so");
+        android.util.Log.i("NiceJava-JDK", "[DIAG][JDK][" + stage + "] home=" +
+                (home == null ? "<null>" : home.getAbsolutePath()));
+        android.util.Log.i("NiceJava-JDK", "[DIAG][JDK][" + stage + "] java=" +
+                (java != null && java.isFile()) + ", executable=" +
+                (java != null && java.canExecute()) + ", path=" + java);
+        android.util.Log.i("NiceJava-JDK", "[DIAG][JDK][" + stage + "] javac=" +
+                (javac != null && javac.isFile()) + ", executable=" +
+                (javac != null && javac.canExecute()) + ", path=" + javac);
+        android.util.Log.i("NiceJava-JDK", "[DIAG][JDK][" + stage + "] lib/modules=" +
+                (modules != null && modules.isFile()) + ", bytes=" +
+                (modules != null && modules.isFile() ? modules.length() : 0) + ", path=" + modules);
+        android.util.Log.i("NiceJava-JDK", "[DIAG][JDK][" + stage + "] nativeLibraryDir=" +
+                nativeDir.getAbsolutePath() + ", javaLauncher=" + javaLauncher.isFile() +
+                "/" + javaLauncher.canExecute() + ", javacLauncher=" +
+                javacLauncher.isFile() + "/" + javacLauncher.canExecute());
+        android.util.Log.i("NiceJava-JDK", "[DIAG][JDK][" + stage + "] installed=" +
+                (java != null && java.isFile() && javac != null && javac.isFile() &&
+                        modules != null && modules.isFile()));
+    }
+
     private boolean isJdkInstalled() {
         File java = new File(jdkHome, "bin/java");
         File javac = new File(jdkHome, "bin/javac");
@@ -1239,8 +1272,11 @@ public class MainActivity extends Activity {
                             javaBinary.canExecute() + ", javac executable=" + javacBinary.canExecute());
                 }
                 success = true;
+                logJdkDiagnostics("INSTALL_SUCCESS");
             } catch (Exception e) {
                 error = e.getClass().getSimpleName() + ": " + e.getMessage();
+                android.util.Log.e("NiceJava-JDK", "[DIAG][JDK][INSTALL_FAILED] " + error, e);
+                logJdkDiagnostics("INSTALL_FAILED");
                 deleteTree(staging);
             }
             final boolean installed = success;
