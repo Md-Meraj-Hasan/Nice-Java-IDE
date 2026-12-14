@@ -1963,16 +1963,26 @@ public class MainActivity extends Activity {
     }
 
     private String fingerprintProject(File sourceRoot, File libraryDirectory) throws Exception {
-        List<File> inputs = new ArrayList<>();
-        collectFilesByExtension(sourceRoot, inputs, ".java");
-        File[] jars = libraryDirectory == null ? null : libraryDirectory.listFiles((dir, name) -> name.toLowerCase(java.util.Locale.ROOT).endsWith(".jar"));
-        if (jars != null) java.util.Collections.addAll(inputs, jars);
-        if (currentFile != null && currentFile.isFile() && !inputs.contains(currentFile)) inputs.add(currentFile);
-        java.util.Collections.sort(inputs, (a, b) -> a.getAbsolutePath().compareTo(b.getAbsolutePath()));
+        List<File> sources = new ArrayList<>();
+        collectFilesByExtension(sourceRoot, sources, ".java");
+        if (currentFile != null && currentFile.isFile() && !sources.contains(currentFile)) sources.add(currentFile);
+        java.util.Collections.sort(sources, (a, b) -> a.getAbsolutePath().compareTo(b.getAbsolutePath()));
         MessageDigest digest = MessageDigest.getInstance("SHA-256"); byte[] buffer = new byte[32768];
-        for (File file : inputs) {
+        for (File file : sources) {
             digest.update(file.getAbsolutePath().getBytes(StandardCharsets.UTF_8));
             try (InputStream in = new FileInputStream(file)) { int n; while ((n = in.read(buffer)) != -1) digest.update(buffer, 0, n); }
+        }
+        // Project dependency JARs are immutable between file changes. Validate their
+        // identity and metadata without rereading large archives on every Run.
+        File[] jars = libraryDirectory == null ? null : libraryDirectory.listFiles((dir, name) ->
+                name.toLowerCase(java.util.Locale.ROOT).endsWith(".jar"));
+        if (jars != null) {
+            java.util.Arrays.sort(jars, (a, b) -> a.getName().compareTo(b.getName()));
+            for (File jar : jars) {
+                digest.update(jar.getName().getBytes(StandardCharsets.UTF_8));
+                digest.update(Long.toString(jar.length()).getBytes(StandardCharsets.UTF_8));
+                digest.update(Long.toString(jar.lastModified()).getBytes(StandardCharsets.UTF_8));
+            }
         }
         StringBuilder hex = new StringBuilder();
         for (byte value : digest.digest()) hex.append(String.format(java.util.Locale.ROOT, "%02x", value & 0xff));
