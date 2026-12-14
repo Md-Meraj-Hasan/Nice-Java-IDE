@@ -277,11 +277,10 @@ body.dark .ribbon .tools-menu-btn,body.dark .group .tools-menu-btn{background:#1
   const ext=name.split('.').pop();
   if(['txt','text','log','md'].includes(ext)){
    let detected='text/plain';
-   if(/<!doctype|<html|<body|<div|<script/i.test(value))detected='nicehtml';
-   else if(/\\b(fun|val|var|println|suspend|override)\\b/.test(value))detected='nicekotlin';
-   else if(/\\b(public|private|class|interface|static|void|System\\.out)\\b/.test(value))detected='nicejava';
-   else if(/\\b(const|let|function|console\\.|=>)\\b/.test(value))detected='nicejs';
-   else if(/[.#]?[a-zA-Z_-][\\w-]*\\s*\\{[\\s\\S]*[a-zA-Z-]+\\s*:/.test(value))detected='nicecss';
+   if(/\b(fun|val|var|println|suspend|override)\b/.test(value))detected='nicekotlin';
+   else if(/\b(public|private|class|interface|static|void|System\.out)\b/.test(value))detected='nicejava';
+   else if(/\b(const|let|function|console\.|=>)\b/.test(value))detected='nicejs';
+   else if(/[.#]?[a-zA-Z_-][\w-]*\s*\{[\s\S]*[a-zA-Z-]+\s*:/.test(value))detected='nicecss';
    editor.setOption('mode',detected);
   }
   editor.refresh();
