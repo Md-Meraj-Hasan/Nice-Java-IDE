@@ -1862,7 +1862,6 @@ public class MainActivity extends Activity {
         List<File> inputs = new ArrayList<>();
         collectKotlinFiles(sourceRoot, inputs);
         addJarFiles(libraryDirectory, inputs);
-        addJarFiles(compilerLibraryDirectory, inputs);
         java.util.Collections.sort(inputs, (a, b) ->
                 a.getAbsolutePath().compareTo(b.getAbsolutePath()));
         MessageDigest digest = MessageDigest.getInstance("SHA-256");
@@ -1872,6 +1871,20 @@ public class MainActivity extends Activity {
             try (InputStream in = new FileInputStream(file)) {
                 int n;
                 while ((n = in.read(buffer)) != -1) digest.update(buffer, 0, n);
+            }
+        }
+        // Kotlin compiler archives are immutable after installation. Avoid reading
+        // hundreds of MB of compiler JAR data on every Run just to validate cache.
+        // Source files and project libraries above are still content-hashed.
+        File[] compilerJars = compilerLibraryDirectory == null ? null :
+                compilerLibraryDirectory.listFiles((dir, name) ->
+                        name.toLowerCase(java.util.Locale.ROOT).endsWith(".jar"));
+        if (compilerJars != null) {
+            java.util.Arrays.sort(compilerJars, (a, b) -> a.getName().compareTo(b.getName()));
+            for (File jar : compilerJars) {
+                digest.update(jar.getName().getBytes(StandardCharsets.UTF_8));
+                digest.update(Long.toString(jar.length()).getBytes(StandardCharsets.UTF_8));
+                digest.update(Long.toString(jar.lastModified()).getBytes(StandardCharsets.UTF_8));
             }
         }
         StringBuilder hex = new StringBuilder();
