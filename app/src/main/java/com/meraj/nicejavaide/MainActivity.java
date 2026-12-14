@@ -331,16 +331,39 @@ public class MainActivity extends Activity {
     }
 
     private void setEditorText(String value) {
+        final String content = value == null ? "" : value;
         restoringEditor = true;
-        editor.setText(value);
-        lastEditorText = value;
+        editor.setText(content);
+        lastEditorText = content;
         undoStack.clear();
         redoStack.clear();
         restoringEditor = false;
-        if (ideWebView != null) {
-            String safe = org.json.JSONObject.quote(value == null ? "" : value);
-            ideWebView.evaluateJavascript("window.setEditorCode && window.setEditorCode(" + safe + ")", null);
-        }
+        pushEditorTextToCodeMirror(content, 0);
+    }
+
+    // File-picker callbacks can arrive while the WebView editor is still initializing.
+    // Retry the native-to-CodeMirror update until the actual editor instance is ready.
+    private void pushEditorTextToCodeMirror(String content, int attempt) {
+        if (ideWebView == null || isFinishing()) return;
+        String safe = org.json.JSONObject.quote(content == null ? "" : content);
+        String script = "(function(){if(window.editorInstance&&typeof window.setEditorCode==='function'&&" +
+                "typeof window.setFileName==='function'){" +
+                "window.setEditorCode(" + safe + ");" +
+                "window.setFileName(" + org.json.JSONObject.quote(currentFile == null ? "Main.java" : currentFile.getName()) + ");" +
+                "window.editorInstance.refresh();return 'READY';}return 'WAIT';})()";
+        ideWebView.evaluateJavascript(script, result -> {
+            if ("\\"READY\\"".equals(result)) {
+                android.util.Log.i("NiceIDE-Files", "[DIAG][EDITOR_FILE_SYNC] file=" +
+                        (currentFile == null ? "none" : currentFile.getName()) +
+                        ", chars=" + (content == null ? 0 : content.length()));
+            } else if (attempt < 12) {
+                ideWebView.postDelayed(() -> pushEditorTextToCodeMirror(content, attempt + 1), 150);
+            } else {
+                android.util.Log.e("NiceIDE-Files", "[DIAG][EDITOR_FILE_SYNC_FAILED] CodeMirror not ready for " +
+                        (currentFile == null ? "unknown file" : currentFile.getName()));
+                if (status != null) status.setText("Editor could not load file content. Please reopen the file.");
+            }
+        });
     }
 
     private void undo() {
