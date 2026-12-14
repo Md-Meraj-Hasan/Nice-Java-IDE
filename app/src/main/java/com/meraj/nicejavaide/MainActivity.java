@@ -341,27 +341,34 @@ public class MainActivity extends Activity {
         pushEditorTextToCodeMirror(content, 0);
     }
 
-    // File-picker callbacks can arrive while the WebView editor is still initializing.
-    // Retry the native-to-CodeMirror update until the actual editor instance is ready.
+    // File-picker callbacks can arrive while WebView/CodeMirror is still initializing.
+    // Confirm the visible editor contains the exact file text before declaring the open successful.
     private void pushEditorTextToCodeMirror(String content, int attempt) {
         if (ideWebView == null || isFinishing()) return;
-        String safe = org.json.JSONObject.quote(content == null ? "" : content);
-        String script = "(function(){if(window.editorInstance&&typeof window.setEditorCode==='function'&&" +
-                "typeof window.setFileName==='function'){" +
+        final String expected = content == null ? "" : content;
+        String safe = org.json.JSONObject.quote(expected);
+        String safeName = org.json.JSONObject.quote(currentFile == null ? "Main.java" : currentFile.getName());
+        String script = "(function(){try{" +
+                "if(!window.editorInstance||typeof window.setEditorCode!=='function'||typeof window.setFileName!=='function')return 'WAIT';" +
+                "window.setFileName(" + safeName + ");" +
                 "window.setEditorCode(" + safe + ");" +
-                "window.setFileName(" + org.json.JSONObject.quote(currentFile == null ? "Main.java" : currentFile.getName()) + ");" +
-                "window.editorInstance.refresh();return 'READY';}return 'WAIT';})()";
+                "if(window.refreshEditorLayout)window.refreshEditorLayout();else window.editorInstance.refresh();" +
+                "var actual=window.editorInstance.getValue();" +
+                "return actual===" + safe + "?'READY:'+actual.length:'MISMATCH:'+actual.length;" +
+                "}catch(e){return 'ERROR:'+e.message}})()";
         ideWebView.evaluateJavascript(script, result -> {
-            if ("\"READY\"".equals(result)) {
+            String ready = result == null ? "" : result.replace("\\", "");
+            if (ready.startsWith("\"READY:")) {
                 android.util.Log.i("NiceIDE-Files", "[DIAG][EDITOR_FILE_SYNC] file=" +
                         (currentFile == null ? "none" : currentFile.getName()) +
-                        ", chars=" + (content == null ? 0 : content.length()));
-            } else if (attempt < 12) {
-                ideWebView.postDelayed(() -> pushEditorTextToCodeMirror(content, attempt + 1), 150);
+                        ", chars=" + expected.length() + ", attempt=" + attempt);
+            } else if (attempt < 50) {
+                ideWebView.postDelayed(() -> pushEditorTextToCodeMirror(expected, attempt + 1), 100);
             } else {
-                android.util.Log.e("NiceIDE-Files", "[DIAG][EDITOR_FILE_SYNC_FAILED] CodeMirror not ready for " +
-                        (currentFile == null ? "unknown file" : currentFile.getName()));
-                if (status != null) status.setText("Editor could not load file content. Please reopen the file.");
+                android.util.Log.e("NiceIDE-Files", "[DIAG][EDITOR_FILE_SYNC_FAILED] file=" +
+                        (currentFile == null ? "unknown" : currentFile.getName()) +
+                        ", expectedChars=" + expected.length() + ", lastResult=" + result);
+                if (status != null) status.setText("File content did not reach editor. Please reopen the file.");
             }
         });
     }
@@ -1216,11 +1223,32 @@ public class MainActivity extends Activity {
         if (assets == null || assets.length == 0) {
             throw new IllegalStateException("No bundled JAR files found in APK assets. Rebuild the APK after bundleJavaProjectLibraries.");
         }
+        java.util.Arrays.sort(assets);
         File destination = getJavaLibrariesDirectory();
         if (!destination.exists() && !destination.mkdirs()) {
             throw new IllegalStateException("Cannot create Java library folder: " + destination);
         }
+
+        // JAR ZIP validation is expensive on every Run. Once the bundled libraries
+        // have been fully verified for this installed APK, use a lightweight
+        // existence/size check on subsequent Java and Kotlin runs.
+        long apkUpdated = getPackageManager().getPackageInfo(getPackageName(), 0).lastUpdateTime;
+        String verificationKey = apkUpdated + ":" + java.util.Arrays.toString(assets);
+        android.content.SharedPreferences prefs = getSharedPreferences("nicejava_ide", MODE_PRIVATE);
+        boolean previouslyVerified = verificationKey.equals(prefs.getString("java_libraries_verified", ""));
         int ready = 0;
+        boolean fastPathValid = previouslyVerified;
+        if (previouslyVerified) {
+            for (String name : assets) {
+                if (!name.toLowerCase(java.util.Locale.ROOT).endsWith(".jar")) continue;
+                File target = new File(destination, name);
+                if (target.isFile() && target.length() >= 22) ready++;
+                else { fastPathValid = false; break; }
+            }
+            if (fastPathValid && ready > 0) return ready;
+            ready = 0;
+        }
+
         byte[] buffer = new byte[32 * 1024];
         for (String name : assets) {
             if (!name.toLowerCase(java.util.Locale.ROOT).endsWith(".jar")) continue;
@@ -1256,6 +1284,7 @@ public class MainActivity extends Activity {
         if (ready == 0) {
             throw new IllegalStateException("No .jar files found in APK assets/java-libs. Check Gradle bundleJavaProjectLibraries task.");
         }
+        prefs.edit().putString("java_libraries_verified", verificationKey).apply();
         return ready;
     }
 
