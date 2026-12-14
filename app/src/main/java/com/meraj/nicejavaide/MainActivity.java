@@ -1588,27 +1588,29 @@ public class MainActivity extends Activity {
             // Keep preview controls in their own header, outside the webpage viewport.
             LinearLayout previewHeader = new LinearLayout(this);
             previewHeader.setGravity(Gravity.CENTER_VERTICAL);
-            previewHeader.setPadding(dp(16), dp(6), dp(8), dp(6));
+            previewHeader.setPadding(dp(12), 0, dp(6), 0);
             previewHeader.setBackgroundColor(headerColor);
 
             TextView previewTitle = new TextView(this);
             previewTitle.setText("LIVE PREVIEW");
             previewTitle.setTextColor(titleColor);
-            previewTitle.setTextSize(16);
+            previewTitle.setTextSize(13);
             previewTitle.setTypeface(null, android.graphics.Typeface.BOLD);
-            previewHeader.addView(previewTitle, new LinearLayout.LayoutParams(0, dp(48), 1f));
+            previewHeader.addView(previewTitle, new LinearLayout.LayoutParams(0, dp(34), 1f));
 
             Button closePreview = new Button(this);
             closePreview.setText("✕");
             closePreview.setAllCaps(false);
-            closePreview.setTextSize(20);
-            closePreview.setMinWidth(dp(48));
+            closePreview.setTextSize(16);
+            closePreview.setMinWidth(dp(34));
+            closePreview.setMinHeight(dp(30));
+            closePreview.setPadding(0, 0, 0, 0);
             closePreview.setOnClickListener(v -> {
                 if (dialogHolder[0] != null) dialogHolder[0].dismiss();
             });
-            previewHeader.addView(closePreview, new LinearLayout.LayoutParams(dp(52), dp(48)));
+            previewHeader.addView(closePreview, new LinearLayout.LayoutParams(dp(36), dp(30)));
             previewRoot.addView(previewHeader, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, dp(60)));
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(38)));
             previewRoot.addView(web, new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
@@ -1760,6 +1762,7 @@ public class MainActivity extends Activity {
                         compilerArgs.add(outputJar.getAbsolutePath());
                         for (File source : sources) compilerArgs.add(source.getAbsolutePath());
                         List<String> command = new ArrayList<>();
+                        command.add("-Djava.io.tmpdir=" + getCacheDir().getAbsolutePath());
                         command.add("-cp");
                         command.add(compilerClassPath);
                         command.add("org.jetbrains.kotlin.cli.jvm.K2JVMCompiler");
@@ -1785,7 +1788,8 @@ public class MainActivity extends Activity {
                     String mainClass = packageName.isEmpty() ? className : packageName + "." + className;
                     setIdeStatus("[RUN] Starting Kotlin program • " + mainClass);
                     String output = runJdkCommand(new File(jdkHome, "bin/java"), 60,
-                            "-Dfile.encoding=UTF-8", "-cp",
+                            "-Dfile.encoding=UTF-8",
+                            "-Djava.io.tmpdir=" + getCacheDir().getAbsolutePath(), "-cp",
                             outputJar.getAbsolutePath() + File.pathSeparator + projectLibraryClasspath, mainClass);
                     success = true;
                     report = cleanProgramOutput(output);
@@ -1803,11 +1807,30 @@ public class MainActivity extends Activity {
     }
 
     private void collectKotlinFiles(File folder, List<File> output) {
-        File[] children = folder == null ? null : folder.listFiles();
-        if (children == null) return;
-        for (File child : children) {
-            if (child.isDirectory()) collectKotlinFiles(child, output);
-            else if (child.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".kt")) output.add(child);
+        if (folder == null) return;
+        try {
+            File canonicalRoot = workspace.getCanonicalFile();
+            File canonicalFolder = folder.getCanonicalFile();
+            String rootPath = canonicalRoot.getPath() + File.separator;
+            if (!canonicalFolder.equals(canonicalRoot)
+                    && !canonicalFolder.getPath().startsWith(rootPath)) return;
+            // Ignore recovery/import folders created from invalid external paths.
+            // They may contain stale Main.kt copies and generate duplicate MainKt classes.
+            String folderName = canonicalFolder.getName().toLowerCase(java.util.Locale.ROOT);
+            if (folderName.startsWith("(invalid") || folderName.equals("invalid")
+                    || folderName.equals(".git") || folderName.equals("build")
+                    || folderName.equals(".gradle")) return;
+            File[] children = canonicalFolder.listFiles();
+            if (children == null) return;
+            for (File child : children) {
+                if (child.isDirectory()) collectKotlinFiles(child, output);
+                else if (child.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".kt")) {
+                    File canonicalChild = child.getCanonicalFile();
+                    if (canonicalChild.getPath().startsWith(rootPath)) output.add(canonicalChild);
+                }
+            }
+        } catch (Exception ignored) {
+            android.util.Log.w("NiceIDE-Kotlin", "Skipping inaccessible Kotlin source folder: " + folder);
         }
     }
 
@@ -1941,13 +1964,22 @@ public class MainActivity extends Activity {
         });
     }
 
+    private String stripJvmBannerLines(String output) {
+        if (output == null || output.isEmpty()) return "";
+        StringBuilder cleaned = new StringBuilder();
+        for (String line : output.split("\\r?\\n")) {
+            if (line.trim().startsWith("Picked up JAVA_TOOL_OPTIONS:")) continue;
+            if (cleaned.length() > 0) cleaned.append('\n');
+            cleaned.append(line);
+        }
+        return cleaned.toString().trim();
+    }
+
     private String cleanProgramOutput(String output) {
         if (output == null || output.trim().isEmpty()) return "Program finished with no output.";
         StringBuilder cleaned = new StringBuilder();
-        for (String line : output.split("\\r?\\n")) {
+        for (String line : stripJvmBannerLines(output).split("\\r?\\n")) {
             String trimmed = line.trim();
-            // Hide JVM environment banners and Android linker warnings; neither is user output.
-            if (trimmed.startsWith("Picked up JAVA_TOOL_OPTIONS:")) continue;
             if (trimmed.startsWith("WARNING: linker: Warning:")) continue;
             if (cleaned.length() > 0) cleaned.append('\n');
             cleaned.append(line);
@@ -2169,6 +2201,7 @@ public class MainActivity extends Activity {
                         " seconds: " + executable.getName() + (partial.isEmpty() ? "" : "\n" + partial));
             }
             String output = outputFile.isFile() ? readText(outputFile) : "";
+            output = stripJvmBannerLines(output);
             android.util.Log.i("NiceJava-JDK", "[DIAG][PROCESS_EXIT] tool=" + toolName +
                     ", exitCode=" + process.exitValue() + ", output=" + output);
             if (process.exitValue() != 0) {
