@@ -270,7 +270,23 @@ body.dark .ribbon .tools-menu-btn,body.dark .group .tools-menu-btn{background:#1
  function sync(){try{if(window.NativeIDE&&typeof NativeIDE.changed==='function')NativeIDE.changed(editor.getValue())}catch(e){report('Sync error: '+e.message)}}
  window.editorInstance=editor;
  window.getEditorCode=function(){return editor.getValue()};
- window.setEditorCode=function(v){editor.setValue(v||'');editor.refresh()};
+ window.setEditorCode=function(v){
+  const value=v||'';
+  editor.setValue(value);
+  const name=(document.getElementById('fileName').textContent||'').toLowerCase();
+  const ext=name.split('.').pop();
+  if(['txt','text','log','md'].includes(ext)){
+   let detected='text/plain';
+   if(/<!doctype|<html|<body|<div|<script/i.test(value))detected='nicehtml';
+   else if(/\\b(fun|val|var|println|suspend|override)\\b/.test(value))detected='nicekotlin';
+   else if(/\\b(public|private|class|interface|static|void|System\\.out)\\b/.test(value))detected='nicejava';
+   else if(/\\b(const|let|function|console\\.|=>)\\b/.test(value))detected='nicejs';
+   else if(/[.#]?[a-zA-Z_-][\\w-]*\\s*\\{[\\s\\S]*[a-zA-Z-]+\\s*:/.test(value))detected='nicecss';
+   editor.setOption('mode',detected);
+  }
+  editor.refresh();
+  if(window.runEditorDiagnostics)window.runEditorDiagnostics();
+};
  window.setFileName=function(v){
   const name=v||'Main.java';
   document.getElementById('fileName').textContent=name;
@@ -323,15 +339,19 @@ body.dark .ribbon .tools-menu-btn,body.dark .group .tools-menu-btn{background:#1
   try{
    const mode=editor.getMode(), modeName=mode&&mode.name?mode.name:String(editor.getOption('mode'));
    let tokenStyles=[],lineIndex=-1;
-   for(let n=0;n<editor.lineCount();n++){
-    if(editor.getLine(n).trim()){lineIndex=n;tokenStyles=editor.getLineTokens(n,true).map(t=>t.type||'plain');break;}
+   for(let n=0;n<editor.lineCount()&&tokenStyles.length<40;n++){
+    if(!editor.getLine(n).trim())continue;
+    if(lineIndex<0)lineIndex=n;
+    editor.getLineTokens(n,true).forEach(t=>{if(t.type)tokenStyles.push(t.type)});
    }
    const cmNode=document.querySelector('.CodeMirror');
-   const computed=cmNode?getComputedStyle(cmNode):null;
+   const tokenNode=cmNode&&cmNode.querySelector('.CodeMirror-code span[class*="cm-"]');
+   const tokenColor=tokenNode?getComputedStyle(tokenNode).color:null;
    const result={cmLoaded:!!window.CodeMirror,cmReady:document.body.classList.contains('codemirror-ready'),
     mode:modeName,lines:editor.lineCount(),sampleLine:lineIndex,tokenStyles:tokenStyles,
-    highlighted:tokenStyles.some(t=>t!=='plain'),editorSize:cmNode?{w:Math.round(cmNode.getBoundingClientRect().width),h:Math.round(cmNode.getBoundingClientRect().height)}:null,
-    color:computed?computed.color:null,theme:editor.getOption('theme'),filename:document.getElementById('fileName').textContent};
+    highlighted:tokenStyles.length>0&&!!tokenNode,visibleTokenColor:tokenColor,
+    editorSize:cmNode?{w:Math.round(cmNode.getBoundingClientRect().width),h:Math.round(cmNode.getBoundingClientRect().height)}:null,
+    theme:editor.getOption('theme'),filename:document.getElementById('fileName').textContent};
    console.log('[DIAG][HIGHLIGHT]',JSON.stringify(result));
    report('[DIAG][HIGHLIGHT] '+JSON.stringify(result));
    return result;
