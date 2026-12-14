@@ -2217,6 +2217,7 @@ public class MainActivity extends Activity {
         }
         java.util.Collections.addAll(command, args);
         File outputFile = File.createTempFile("nicejava-process-", ".log", getCacheDir());
+        long processStartedAt = android.os.SystemClock.elapsedRealtime();
         Process process = null;
         try {
             android.util.Log.i("NiceJava-JDK", "[DIAG][PROCESS_START] tool=" + toolName +
@@ -2278,6 +2279,7 @@ public class MainActivity extends Activity {
             String output = outputFile.isFile() ? readText(outputFile) : "";
             output = stripJvmBannerLines(output);
             android.util.Log.i("NiceJava-JDK", "[DIAG][PROCESS_EXIT] tool=" + toolName +
+                    ", elapsedMs=" + (android.os.SystemClock.elapsedRealtime() - processStartedAt) +
                     ", exitCode=" + process.exitValue() + ", output=" + output);
             if (process.exitValue() != 0) {
                 throw new IllegalStateException(executable.getName() + " exited with code " +
