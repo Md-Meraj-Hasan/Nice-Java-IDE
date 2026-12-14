@@ -251,6 +251,10 @@ body.dark .ribbon .tools-menu-btn,body.dark .group .tools-menu-btn{background:#1
  CodeMirror.defineMode('nicejs',function(){return{startState:function(){return{block:false}},token:function(s,st){if(s.eatSpace())return null;if(st.block){if(s.skipTo('*/')){s.match('*/');st.block=false}else s.skipToEnd();return 'comment'}if(s.match('//')){s.skipToEnd();return 'comment'}if(s.match('/*')){st.block=true;return 'comment'}if(s.match(/^\x27(?:[^\x27\\]|\\.)*\x27|^"(?:[^"\\]|\\.)*"|^\x60(?:[^\x60\\]|\\.)*\x60/))return 'string';if(s.match(/^(?:const|let|var|function|return|if|else|for|while|do|switch|case|break|new|class|extends|this|async|await|try|catch|throw|import|export|from|default|true|false|null|undefined)\b/))return 'keyword';if(s.match(/^\d+(?:\.\d+)?/))return 'number';if(s.match(/^[A-Z][\w$]*/))return 'type';if(s.match(/^[A-Za-z_$][\w$]*(?=\s*\()/))return 'def';s.next();return null}}});
  CodeMirror.defineMode('nicecss',function(){return{startState:function(){return{block:false}},token:function(s,st){if(s.eatSpace())return null;if(st.block){if(s.skipTo('*/')){s.match('*/');st.block=false}else s.skipToEnd();return 'comment'}if(s.match('/*')){st.block=true;return 'comment'}if(s.match(/^"(?:[^"\\]|\\.)*"|^\x27(?:[^\x27\\]|\\.)*\x27/))return 'string';if(s.match(/^[.#]?[A-Za-z_-][\w-]*(?=\s*\{)/))return 'tag';if(s.match(/^[A-Za-z-]+(?=\s*:)/))return 'property';if(s.match(/^#[0-9a-fA-F]{3,8}\b/))return 'number';if(s.match(/^\d+(?:\.\d+)?(?:px|em|rem|%|vh|vw)?/))return 'number';s.next();return null}}});
  CodeMirror.defineMode('nicehtml',function(){return{startState:function(){return{comment:false,tag:false}},token:function(s,st){if(s.eatSpace())return null;if(st.comment){if(s.skipTo('-->')){s.match('-->');st.comment=false}else s.skipToEnd();return 'comment'}if(s.match('<!--')){st.comment=true;return 'comment'}if(s.match(/^<![^>]*>/))return 'meta';if(s.match(/^<\/?[A-Za-z][\w:-]*/)){st.tag=true;return 'tag'}if(st.tag&&s.match(/^>/)){st.tag=false;return 'tag'}if(st.tag&&s.match(/^\/>/)){st.tag=false;return 'tag'}if(st.tag&&s.match(/^[A-Za-z_:][\w:.-]*/))return 'attribute';if(s.match(/^"(?:[^"\\]|\\.)*"|^\x27(?:[^\x27\\]|\\.)*\x27/))return 'string';s.next();return null}}});
+ CodeMirror.defineMode('nicejson',function(){return{token:function(s){if(s.eatSpace())return null;if(s.match(/^"(?:[^"\\\\]|\\\\.)*"(?=\\s*:)/))return 'property';if(s.match(/^"(?:[^"\\\\]|\\\\.)*"/))return 'string';if(s.match(/^(?:true|false|null)\\b/))return 'atom';if(s.match(/^-?\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?/))return 'number';if(s.match(/^[{}\\[\\],:]/))return 'bracket';s.next();return null}}});
+ CodeMirror.defineMode('nicexml',function(){return{startState:function(){return{comment:false,tag:false}},token:function(s,st){if(s.eatSpace())return null;if(st.comment){if(s.skipTo('-->')){s.match('-->');st.comment=false}else s.skipToEnd();return 'comment'}if(s.match('<!--')){st.comment=true;return 'comment'}if(s.match(/^<\\?[^>]*\\?>/))return 'meta';if(s.match(/^<![^>]*>/))return 'meta';if(s.match(/^<\\/?[A-Za-z_:][\\w:.-]*/)){st.tag=true;return 'tag'}if(st.tag&&s.match(/^\\/?\\s*>/)){st.tag=false;return 'tag'}if(st.tag&&s.match(/^[A-Za-z_:][\\w:.-]*(?=\\s*=)/))return 'attribute';if(s.match(/^"(?:[^"\\\\]|\\\\.)*"|^\\x27(?:[^\\x27\\\\]|\\\\.)*\\x27/))return 'string';s.next();return null}}});
+ CodeMirror.defineMode('nicepython',function(){return{startState:function(){return{block:false}},token:function(s,st){if(s.eatSpace())return null;if(st.block){if(s.skipTo(st.block)){s.match(st.block);st.block=false}else s.skipToEnd();return 'string'}if(s.match(/^#.*$/)){return 'comment'}if(s.match(/^('{3}|"{3})/)){st.block=s.current();return 'string'}if(s.match(/^'(?:[^'\\\\]|\\\\.)*'|^"(?:[^"\\\\]|\\\\.)*"/))return 'string';if(s.match(/^(?:False|None|True|and|as|assert|async|await|break|class|continue|def|del|elif|else|except|finally|for|from|global|if|import|in|is|lambda|nonlocal|not|or|pass|raise|return|try|while|with|yield)\\b/))return 'keyword';if(s.match(/^\\d+(?:\\.\\d+)?/))return 'number';if(s.match(/^[A-Z][A-Za-z0-9_]*/))return 'type';if(s.match(/^[A-Za-z_][A-Za-z0-9_]*(?=\\s*\\()/))return 'def';s.next();return null}}});
+
  try{
   editor=CodeMirror.fromTextArea(source,{mode:'nicejava',theme:'default',lineNumbers:true,indentUnit:4,tabSize:4,indentWithTabs:false,lineWrapping:false,viewportMargin:30});
   document.body.classList.add('codemirror-ready');
@@ -290,12 +294,15 @@ body.dark .ribbon .tools-menu-btn,body.dark .group .tools-menu-btn{background:#1
   const name=v||'Main.java';
   document.getElementById('fileName').textContent=name;
   const ext=name.toLowerCase().split('.').pop();
-  const modes={java:'nicejava',kt:'nicekotlin',kts:'nicekotlin',js:'nicejs',mjs:'nicejs',cjs:'nicejs',css:'nicecss',html:'nicehtml',htm:'nicehtml',txt:'text/plain',text:'text/plain',log:'text/plain',md:'text/plain'};
+  const modes={java:'nicejava',kt:'nicekotlin',kts:'nicekotlin',js:'nicejs',mjs:'nicejs',cjs:'nicejs',css:'nicecss',html:'nicehtml',htm:'nicehtml',json:'nicejson',xml:'nicexml',py:'nicepython',txt:'text/plain',text:'text/plain',log:'text/plain',md:'text/plain'};
   const labels={java:'JAVA',kt:'KOTLIN',kts:'KOTLIN SCRIPT',js:'JAVASCRIPT',mjs:'JAVASCRIPT',cjs:'JAVASCRIPT',css:'CSS',html:'HTML',htm:'HTML',json:'JSON',xml:'XML',md:'TEXT',txt:'TEXT',text:'TEXT',log:'TEXT',py:'PYTHON'};
   document.getElementById('fileType').textContent=labels[ext]||ext.toUpperCase();
   const selector=document.getElementById('languageSelect'); if(selector){const selected=({kt:'kotlin',kts:'kotlin',java:'java',html:'html',htm:'html',css:'css',js:'js',txt:'text',text:'text',log:'text',md:'text'})[ext]; if(selected)selector.value=selected;}
   editor.setOption('mode',modes[ext]||'text/plain');
+  // Re-tokenize after both filename and content are current; WebView can otherwise retain stale mode state.
+  editor.operation(function(){editor.setValue(editor.getValue());});
   editor.refresh();
+  requestAnimationFrame(function(){editor.refresh();if(window.runEditorDiagnostics)window.runEditorDiagnostics();});
  };
   const languageSelect=document.getElementById('languageSelect');
  const languageInfo={
@@ -308,14 +315,14 @@ body.dark .ribbon .tools-menu-btn,body.dark .group .tools-menu-btn{background:#1
  };
  window.onNativeLanguageSwitchResult=function(success,fileName,content,message){
   if(success){
-   window.setEditorCode(content||'');
    window.setFileName(fileName||'Main.java');
+   window.setEditorCode(content||'');
    report('Workspace active: '+(fileName||'file'));
   }else{
    const actual=fileName||'Main.java';
    window.setFileName(actual);
    const ext=actual.toLowerCase().split('.').pop();
-   const reverse={java:'java',kt:'kotlin',kts:'kotlin',html:'html',htm:'html',css:'css',js:'js',txt:'text',text:'text',log:'text',md:'text'};
+   const reverse={java:'java',kt:'kotlin',kts:'kotlin',html:'html',htm:'html',css:'css',js:'js',json:'text',xml:'text',py:'text',txt:'text',text:'text',log:'text',md:'text'};
    languageSelect.value=reverse[ext]||'java';
    report('Workspace switch failed: '+(message||'Unknown native error'));
   }
@@ -344,11 +351,13 @@ body.dark .ribbon .tools-menu-btn,body.dark .group .tools-menu-btn{background:#1
     editor.getLineTokens(n,true).forEach(t=>{if(t.type)tokenStyles.push(t.type)});
    }
    const cmNode=document.querySelector('.CodeMirror');
-   const tokenNode=cmNode&&cmNode.querySelector('.CodeMirror-code span[class*="cm-"]');
+   const renderedTokens=cmNode?cmNode.querySelectorAll('.CodeMirror-code span[class*="cm-"]'):[];
+   const tokenNode=renderedTokens.length?renderedTokens[0]:null;
    const tokenColor=tokenNode?getComputedStyle(tokenNode).color:null;
+   const modeRegistered=typeof editor.getMode().token==='function'&&modeName!=='null';
    const result={cmLoaded:!!window.CodeMirror,cmReady:document.body.classList.contains('codemirror-ready'),
-    mode:modeName,lines:editor.lineCount(),sampleLine:lineIndex,tokenStyles:tokenStyles,
-    highlighted:tokenStyles.length>0&&!!tokenNode,visibleTokenColor:tokenColor,
+    mode:modeName,modeRegistered:modeRegistered,lines:editor.lineCount(),sampleLine:lineIndex,tokenStyles:tokenStyles,
+    renderedTokenCount:renderedTokens.length,highlighted:modeRegistered&&tokenStyles.length>0&&renderedTokens.length>0,visibleTokenColor:tokenColor,
     editorSize:cmNode?{w:Math.round(cmNode.getBoundingClientRect().width),h:Math.round(cmNode.getBoundingClientRect().height)}:null,
     theme:editor.getOption('theme'),filename:document.getElementById('fileName').textContent};
    console.log('[DIAG][HIGHLIGHT]',JSON.stringify(result));
