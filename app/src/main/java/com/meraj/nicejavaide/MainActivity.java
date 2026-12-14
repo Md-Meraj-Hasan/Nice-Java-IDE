@@ -585,21 +585,51 @@ public class MainActivity extends Activity {
                         String output;
                         try {
                             List<String> commandArgs = new ArrayList<>();
-                            if ("jar".equals(toolName)) {
+                            File javaLauncher = new File(jdkHome, "bin/java");
+                            if ("kotlinc".equals(toolName)) {
+                                // The offline Kotlin compiler is bundled separately from OpenJDK;
+                                // it intentionally does not live in openjdk-21/bin.
+                                File compilerHome = ensureKotlinCompilerInstalled();
+                                File compilerLib = new File(compilerHome, "lib");
+                                commandArgs.add("-Djava.io.tmpdir=" + getCacheDir().getAbsolutePath());
+                                commandArgs.add("-cp");
+                                commandArgs.add(new File(compilerLib, "*").getAbsolutePath());
+                                commandArgs.add("org.jetbrains.kotlin.cli.jvm.K2JVMCompiler");
+                                for (String arg : extra) {
+                                    commandArgs.add("--version".equals(arg) ? "-version" : arg);
+                                }
+                                output = runJdkCommand(javaLauncher, 90, commandArgs.toArray(new String[0]));
+                            } else if ("jshell".equals(toolName)) {
+                                // Invoke JShell through its JDK module instead of the shell wrapper,
+                                // which is not reliable in Android's app-private runtime.
                                 commandArgs.add("-m");
-                                commandArgs.add("jdk.jartool/sun.tools.jar.Main");
-                            }
-                            java.util.Collections.addAll(commandArgs, extra);
-                            File executable;
-                            if ("jar".equals(toolName)) {
-                                executable = new File(getApplicationInfo().nativeLibraryDir, "libnicejava.so");
+                                commandArgs.add("jdk.jshell/jdk.internal.jshell.tool.JShellToolProvider");
+                                java.util.Collections.addAll(commandArgs, extra);
+                                output = runJdkCommand(javaLauncher, 60, commandArgs.toArray(new String[0]));
+                            } else if ("keytool".equals(toolName)) {
+                                // keytool has no --version option; show its supported commands/help.
+                                commandArgs.add("-m");
+                                commandArgs.add("java.base/sun.security.tools.keytool.Main");
+                                for (String arg : extra) {
+                                    commandArgs.add("--version".equals(arg) ? "-help" : arg);
+                                }
+                                output = runJdkCommand(javaLauncher, 60, commandArgs.toArray(new String[0]));
                             } else {
-                                executable = new File(new File(jdkHome, "bin"), toolName);
+                                if ("jar".equals(toolName)) {
+                                    commandArgs.add("-m");
+                                    commandArgs.add("jdk.jartool/sun.tools.jar.Main");
+                                    java.util.Collections.addAll(commandArgs, extra);
+                                    File executable = new File(getApplicationInfo().nativeLibraryDir, "libnicejava.so");
+                                    output = runJdkCommand(executable, 60, commandArgs.toArray(new String[0]));
+                                } else {
+                                    java.util.Collections.addAll(commandArgs, extra);
+                                    File executable = new File(new File(jdkHome, "bin"), toolName);
+                                    if (!executable.isFile()) {
+                                        throw new java.io.IOException(toolName + " is not available: " + executable.getAbsolutePath());
+                                    }
+                                    output = runJdkCommand(executable, 60, commandArgs.toArray(new String[0]));
+                                }
                             }
-                            if (!executable.isFile()) {
-                                throw new java.io.IOException(toolName + " is not available: " + executable.getAbsolutePath());
-                            }
-                            output = runJdkCommand(executable, 60, commandArgs.toArray(new String[0]));
                             ok = true;
                         } catch (Exception error) {
                             output = toolName + " error: " + error.getClass().getSimpleName() + ": " + error.getMessage();
