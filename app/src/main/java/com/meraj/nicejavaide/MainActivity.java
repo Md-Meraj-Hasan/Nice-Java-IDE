@@ -587,6 +587,10 @@ public class MainActivity extends Activity {
                                 File compilerHome = ensureKotlinCompilerInstalled();
                                 File compilerLib = new File(compilerHome, "lib");
                                 commandArgs.add("-Djava.io.tmpdir=" + getCacheDir().getAbsolutePath());
+                                // Kotlin's bundled Jansi native binary targets glibc Linux.
+                                // Android uses Bionic, so disable native ANSI integration and keep plain console output.
+                                commandArgs.add("-Dorg.fusesource.jansi.Ansi.disable=true");
+                                commandArgs.add("-Djansi.mode=strip");
                                 commandArgs.add("-cp");
                                 commandArgs.add(new File(compilerLib, "*").getAbsolutePath());
                                 commandArgs.add("org.jetbrains.kotlin.cli.jvm.K2JVMCompiler");
@@ -595,6 +599,13 @@ public class MainActivity extends Activity {
                                 }
                                 output = runJdkCommand(javaLauncher, 90, commandArgs.toArray(new String[0]));
                             } else if ("jshell".equals(toolName)) {
+                                // Keep JShell's Java Preferences inside writable app-private storage.
+                                // Android's app data home may not have the usual ~/.java/.userPrefs tree.
+                                File prefsRoot = new File(getFilesDir(), "java-prefs/user");
+                                if (!prefsRoot.isDirectory() && !prefsRoot.mkdirs()) {
+                                    throw new java.io.IOException("Cannot create JShell preferences directory: " + prefsRoot);
+                                }
+                                commandArgs.add("-Djava.util.prefs.userRoot=" + prefsRoot.getAbsolutePath());
                                 // Invoke JShell through its JDK module instead of the shell wrapper,
                                 // which is not reliable in Android's app-private runtime.
                                 commandArgs.add("-m");
