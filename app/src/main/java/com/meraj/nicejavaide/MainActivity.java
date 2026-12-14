@@ -352,7 +352,7 @@ public class MainActivity extends Activity {
                 "window.setFileName(" + org.json.JSONObject.quote(currentFile == null ? "Main.java" : currentFile.getName()) + ");" +
                 "window.editorInstance.refresh();return 'READY';}return 'WAIT';})()";
         ideWebView.evaluateJavascript(script, result -> {
-            if ("\\"READY\\"".equals(result)) {
+            if ("\"READY\"".equals(result)) {
                 android.util.Log.i("NiceIDE-Files", "[DIAG][EDITOR_FILE_SYNC] file=" +
                         (currentFile == null ? "none" : currentFile.getName()) +
                         ", chars=" + (content == null ? 0 : content.length()));
