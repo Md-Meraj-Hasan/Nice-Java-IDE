@@ -269,14 +269,9 @@ public class MainActivity extends Activity {
 
         @android.webkit.JavascriptInterface
         public void run() {
-            runOnUiThread(() -> {
-                try {
-                    saveCurrentBeforeSwitch();
-                    runCurrentProject();
-                } catch (Exception e) {
-                    showConsoleResult(false, "Unable to prepare code for running: " + e.getMessage());
-                }
-            });
+            // Run handlers save the active source locally themselves. Do not perform
+            // a second SAF mirror sync here; that duplicated slow storage operation.
+            runOnUiThread(() -> runCurrentProject());
         }
 
         @android.webkit.JavascriptInterface
@@ -1794,10 +1789,12 @@ public class MainActivity extends Activity {
             boolean success = false;
             String report;
             try {
-                saveCurrentBeforeSwitch();
                 if (currentUri != null || currentFile == null) {
                     throw new IllegalStateException("Save the Kotlin file inside Workspace before running.");
                 }
+                // Avoid a slow Android SAF query/copy on every Run. The local workspace
+                // is authoritative for compilation; normal Save still mirrors externally.
+                writeText(currentFile, editor.getText().toString());
                 ensureJavaLibrariesInstalled();
                 String projectLibraryClasspath = getJavaLibrariesClasspath();
                 setIdeStatus("[PREPARE] Checking offline Kotlin compiler…");
@@ -1976,8 +1973,11 @@ public class MainActivity extends Activity {
             String report; boolean success = false;
             File classes = new File(getFilesDir(), "java-build/classes");
             try {
-                saveCurrentBeforeSwitch();
                 if (currentUri != null) throw new IllegalStateException("Run a Java file saved inside Workspace. Use Save As into Workspace first.");
+                if (currentFile == null) throw new IllegalStateException("Open a Java source file inside Workspace before running.");
+                // Save only the local workspace copy before compilation. SAF mirroring
+                // is for explicit Save/switch actions, not every Run-button press.
+                writeText(currentFile, editor.getText().toString());
                 ensureJavaLibrariesInstalled();
                 File libraryDirectory = getJavaLibrariesDirectory();
                 String libraryClasspath = new File(libraryDirectory, "*").getAbsolutePath();
