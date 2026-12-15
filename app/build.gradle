@@ -227,6 +227,26 @@ tasks.register('verifyOfflineBundles') {
         if (!kotlin.isFile() || kotlin.length() < 10L * 1024L * 1024L) {
             throw new GradleException("Kotlin compiler bundle missing or unexpectedly small: ${kotlin}")
         }
+        // Validate the compiler archive's actual payload, not just its compressed size.
+        def kotlinZip = new java.util.zip.ZipFile(kotlin)
+        try {
+            def compilerEntry = kotlinZip.entries().toList().find {
+                it.name.endsWith('kotlinc/lib/kotlin-compiler.jar')
+            }
+            def stdlibEntry = kotlinZip.entries().toList().find {
+                it.name.endsWith('kotlinc/lib/kotlin-stdlib.jar')
+            }
+            if (compilerEntry == null || compilerEntry.size < 100_000L ||
+                    stdlibEntry == null || stdlibEntry.size < 100_000L) {
+                def candidates = kotlinZip.entries().toList().findAll {
+                    it.name.toLowerCase(java.util.Locale.ROOT).endsWith('.jar')
+                }.collect { it.name + ' (' + it.size + ' bytes)' }
+                throw new GradleException("Kotlin compiler ZIP is incomplete; required non-empty kotlinc/lib/kotlin-compiler.jar and kotlinc/lib/kotlin-stdlib.jar. Found: ${candidates}")
+            }
+            logger.lifecycle("Kotlin compiler ZIP payload verified: ${compilerEntry.name} + ${stdlibEntry.name}")
+        } finally {
+            kotlinZip.close()
+        }
         def jars = libs.exists() ? fileTree(libs).matching { include '*.jar' }.files : [] as Set
         if (jars.isEmpty()) {
             throw new GradleException("No Java project JAR libraries were bundled into ${libs}")
@@ -392,8 +412,8 @@ tasks.register('verifyPackagedJdkAsset') {
                 try {
                     java.util.zip.ZipEntry item
                     while ((item = compilerZip.nextEntry) != null) {
-                        if (item.name == 'kotlinc/lib/kotlin-compiler.jar') foundCompiler = true
-                        if (item.name == 'kotlinc/lib/kotlin-stdlib.jar') foundStdlib = true
+                        if (item.name.endsWith('kotlinc/lib/kotlin-compiler.jar') && item.size > 100_000L) foundCompiler = true
+                        if (item.name.endsWith('kotlinc/lib/kotlin-stdlib.jar') && item.size > 100_000L) foundStdlib = true
                         compilerZip.closeEntry()
                     }
                 } finally {
