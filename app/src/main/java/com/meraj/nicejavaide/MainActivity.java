@@ -592,7 +592,7 @@ public class MainActivity extends Activity {
                                 commandArgs.add("-Dorg.fusesource.jansi.Ansi.disable=true");
                                 commandArgs.add("-Djansi.mode=strip");
                                 commandArgs.add("-cp");
-                                commandArgs.add(new File(compilerLib, "*").getAbsolutePath());
+                                commandArgs.add(getKotlinCompilerClasspath(compilerLib, false));
                                 commandArgs.add("org.jetbrains.kotlin.cli.jvm.K2JVMCompiler");
                                 for (String arg : extra) {
                                     commandArgs.add("--version".equals(arg) ? "-version" : arg);
@@ -1766,6 +1766,30 @@ public class MainActivity extends Activity {
         return found != null ? found : new File(root, "kotlinc");
     }
 
+    // Build an Android-safe compiler classpath. Jansi's bundled native library
+    // targets glibc Linux and cannot load on Android/Bionic. Scripting plugins
+    // are not needed for ordinary .kt files and can pull in optional script APIs.
+    private String getKotlinCompilerClasspath(File compilerLib, boolean includeScripting) throws Exception {
+        File[] jars = compilerLib.listFiles((dir, name) ->
+                name.toLowerCase(java.util.Locale.ROOT).endsWith(".jar"));
+        if (jars == null || jars.length == 0) {
+            throw new IllegalStateException("Kotlin compiler JAR files are missing: " + compilerLib);
+        }
+        java.util.Arrays.sort(jars, (a, b) -> a.getName().compareTo(b.getName()));
+        StringBuilder classpath = new StringBuilder();
+        for (File jar : jars) {
+            String name = jar.getName().toLowerCase(java.util.Locale.ROOT);
+            if (name.startsWith("jansi") || name.contains("jansi-native")) continue;
+            if (!includeScripting && (name.startsWith("kotlin-scripting-") ||
+                    name.startsWith("kotlin-main-kts") || name.startsWith("kotlin-script-runtime"))) continue;
+            if (!jar.isFile() || jar.length() < 22) continue;
+            if (classpath.length() > 0) classpath.append(File.pathSeparator);
+            classpath.append(jar.getAbsolutePath());
+        }
+        if (classpath.length() == 0) throw new IllegalStateException("No Android-compatible Kotlin compiler JARs found.");
+        return classpath.toString();
+    }
+
     private boolean isKotlinCompilerInstalled() {
         return findKotlinCompilerHome(new File(getFilesDir(), "kotlin-compiler")) != null;
     }
@@ -1866,7 +1890,7 @@ public class MainActivity extends Activity {
                 android.util.Log.i("NiceJava-Performance", "[KOTLIN][COMPILER_READY] elapsedMs=" +
                         (android.os.SystemClock.elapsedRealtime() - compilerCheckStarted));
                 File compilerLib = new File(compilerHome, "lib");
-                String compilerClassPath = new File(compilerLib, "*").getAbsolutePath();
+                String compilerClassPath = getKotlinCompilerClasspath(compilerLib, "kts".equals(getCurrentExtension()));
                 String extension = getCurrentExtension();
                 if ("kts".equals(extension)) {
                     setIdeStatus("[COMPILE + RUN] Kotlin script engine started…");
@@ -1911,6 +1935,8 @@ public class MainActivity extends Activity {
                         for (File source : sources) compilerArgs.add(source.getAbsolutePath());
                         List<String> command = new ArrayList<>();
                         command.add("-Djava.io.tmpdir=" + getCacheDir().getAbsolutePath());
+                        command.add("-Dorg.fusesource.jansi.Ansi.disable=true");
+                        command.add("-Djansi.mode=strip");
                         command.add("-cp");
                         command.add(compilerClassPath);
                         command.add("org.jetbrains.kotlin.cli.jvm.K2JVMCompiler");
