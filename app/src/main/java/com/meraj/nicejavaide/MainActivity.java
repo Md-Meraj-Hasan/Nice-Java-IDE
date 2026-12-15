@@ -1851,11 +1851,20 @@ public class MainActivity extends Activity {
                 }
                 // Avoid a slow Android SAF query/copy on every Run. The local workspace
                 // is authoritative for compilation; normal Save still mirrors externally.
-                writeText(currentFile, editor.getText().toString());
+                String editorSource = editor.getText().toString();
+                if (!currentFile.isFile() || !editorSource.equals(readText(currentFile))) {
+                    writeText(currentFile, editorSource);
+                }
+                long runPreparationStarted = android.os.SystemClock.elapsedRealtime();
                 ensureJavaLibrariesInstalled();
                 String projectLibraryClasspath = getJavaLibrariesClasspath();
+                android.util.Log.i("NiceJava-Performance", "[KOTLIN][LIBRARIES_READY] elapsedMs=" +
+                        (android.os.SystemClock.elapsedRealtime() - runPreparationStarted));
                 setIdeStatus("[PREPARE] Checking offline Kotlin compiler…");
+                long compilerCheckStarted = android.os.SystemClock.elapsedRealtime();
                 File compilerHome = ensureKotlinCompilerInstalled();
+                android.util.Log.i("NiceJava-Performance", "[KOTLIN][COMPILER_READY] elapsedMs=" +
+                        (android.os.SystemClock.elapsedRealtime() - compilerCheckStarted));
                 File compilerLib = new File(compilerHome, "lib");
                 String compilerClassPath = new File(compilerLib, "*").getAbsolutePath();
                 String extension = getCurrentExtension();
@@ -1880,8 +1889,11 @@ public class MainActivity extends Activity {
                     }
                     File outputJar = new File(buildDirectory, "nice-kotlin-program.jar");
                     File stamp = new File(buildDirectory, "project.sha256");
+                    long fingerprintStarted = android.os.SystemClock.elapsedRealtime();
                     String fingerprint = fingerprintKotlinProject(workspace,
                             getJavaLibrariesDirectory(), compilerLib);
+                    android.util.Log.i("NiceJava-Performance", "[KOTLIN][FINGERPRINT_READY] elapsedMs=" +
+                            (android.os.SystemClock.elapsedRealtime() - fingerprintStarted));
                     boolean needsCompile = !outputJar.isFile() || outputJar.length() == 0 ||
                             !stamp.isFile() || !fingerprint.equals(readText(stamp).trim());
                     if (needsCompile) {
@@ -2048,9 +2060,15 @@ public class MainActivity extends Activity {
                 if (currentFile == null) throw new IllegalStateException("Open a Java source file inside Workspace before running.");
                 // Save only the local workspace copy before compilation. SAF mirroring
                 // is for explicit Save/switch actions, not every Run-button press.
-                writeText(currentFile, editor.getText().toString());
+                String editorSource = editor.getText().toString();
+                if (!currentFile.isFile() || !editorSource.equals(readText(currentFile))) {
+                    writeText(currentFile, editorSource);
+                }
+                long runPreparationStarted = android.os.SystemClock.elapsedRealtime();
                 ensureJavaLibrariesInstalled();
                 File libraryDirectory = getJavaLibrariesDirectory();
+                android.util.Log.i("NiceJava-Performance", "[JAVA][LIBRARIES_READY] elapsedMs=" +
+                        (android.os.SystemClock.elapsedRealtime() - runPreparationStarted));
                 String libraryClasspath = new File(libraryDirectory, "*").getAbsolutePath();
                 if (currentFile == null || !currentFile.isFile() || !currentFile.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".java"))
                     throw new IllegalStateException("Open a Java source file inside Workspace before running.");
@@ -2068,7 +2086,10 @@ public class MainActivity extends Activity {
                 }
                 if (!classes.exists() && !classes.mkdirs()) throw new IllegalStateException("Cannot create build output folder.");
                 String compileClasspath = classes.getAbsolutePath() + File.pathSeparator + libraryClasspath;
+                long fingerprintStarted = android.os.SystemClock.elapsedRealtime();
                 String fingerprint = fingerprintProject(workspace, libraryDirectory);
+                android.util.Log.i("NiceJava-Performance", "[JAVA][FINGERPRINT_READY] elapsedMs=" +
+                        (android.os.SystemClock.elapsedRealtime() - fingerprintStarted));
                 File stamp = new File(getFilesDir(), "java-build/project.sha256");
                 File expectedClass = new File(classes, (packageName.isEmpty() ? "" : packageName.replace('.', '/') + "/") + className + ".class");
                 boolean needsCompile = !expectedClass.isFile() || !stamp.isFile() || !fingerprint.equals(readText(stamp).trim());
