@@ -856,9 +856,25 @@ public class MainActivity extends Activity {
         return dot < 0 ? "" : name.substring(dot + 1);
     }
 
+    private File normalizeKotlinFileExtension(File file) throws Exception {
+        if (file == null) return null;
+        String name = file.getName();
+        String lower = name.toLowerCase(java.util.Locale.ROOT);
+        String correctedName = null;
+        if (lower.endsWith(".kt.java")) correctedName = name.substring(0, name.length() - 5);
+        else if (lower.endsWith(".kts.java")) correctedName = name.substring(0, name.length() - 5);
+        if (correctedName == null) return file;
+        File corrected = new File(file.getParentFile(), correctedName);
+        if (corrected.exists()) throw new IllegalStateException("Cannot repair Kotlin filename because " + correctedName + " already exists.");
+        if (!file.renameTo(corrected)) throw new IllegalStateException("Could not repair Kotlin filename: " + name);
+        android.util.Log.w("NiceIDE-Kotlin", "[DIAG][KOTLIN_FILENAME_REPAIRED] " + name + " -> " + corrected.getName());
+        return corrected;
+    }
+
     private void openWorkspaceFile(File file) {
         try {
             saveCurrentBeforeSwitch();
+            file = normalizeKotlinFileExtension(file);
             currentFile = file;
             currentUri = null;
             addOpenTab(file);
@@ -1810,6 +1826,13 @@ public class MainActivity extends Activity {
     }
 
     private void runKotlinProject() {
+        try {
+            currentFile = normalizeKotlinFileExtension(currentFile);
+            updateFileLabel();
+        } catch (Exception repairError) {
+            status.setText("Kotlin file error: " + repairError.getMessage());
+            return;
+        }
         if (!isJdkInstalled()) {
             new android.app.AlertDialog.Builder(this)
                     .setTitle("OpenJDK 21 is not installed")
