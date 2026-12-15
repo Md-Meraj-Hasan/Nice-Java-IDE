@@ -1920,9 +1920,16 @@ public class MainActivity extends Activity {
                             .matcher(sourceText);
                     String packageName = packageMatcher.find() ? packageMatcher.group(1) : "";
                     String fileName = currentFile.getName().toLowerCase(java.util.Locale.ROOT);
-                    String className;
-                    if (fileName.endsWith(".kt.java")) className = currentFile.getName().substring(0, currentFile.getName().length() - 8) + "Kt";
-                    else className = currentFile.getName().substring(0, currentFile.getName().length() - 3) + "Kt";
+                    String classBaseName;
+                    if (fileName.endsWith(".kt.java")) classBaseName = currentFile.getName().substring(0, currentFile.getName().length() - 8);
+                    else classBaseName = currentFile.getName().substring(0, currentFile.getName().length() - 3);
+                    // Kotlin's default file-facade class starts with an uppercase
+                    // first character, even when the source filename is lowercase.
+                    // Keep the remaining characters intact (spaces and "(2)" are valid
+                    // in JVM binary names); do not lowercase the derived class name.
+                    String className = classBaseName.isEmpty() ? "Kt"
+                            : classBaseName.substring(0, 1).toUpperCase(java.util.Locale.ROOT)
+                                    + classBaseName.substring(1) + "Kt";
                     String mainClass = packageName.isEmpty() ? className : packageName + "." + className;
                     setIdeStatus("[RUN] Starting Kotlin program • " + mainClass);
                     String output = runJdkCommand(new File(jdkHome, "bin/java"), 60,
