@@ -744,9 +744,23 @@ public class MainActivity extends Activity {
                 ? Uri.parse(getSharedPreferences(STORAGE_PREFS, MODE_PRIVATE).getString("kotlin_folder", ""))
                 : javaFolder);
         if (parent == null || parent.toString().isEmpty()) parent = javaFolder;
-        String relative = workspace.toURI().relativize(file.toURI()).getPath();
+        File canonicalWorkspace = workspace.getCanonicalFile();
+        File canonicalFile = file.getCanonicalFile();
+        String workspacePrefix = canonicalWorkspace.getPath() + File.separator;
+        if (!canonicalFile.getPath().startsWith(workspacePrefix)) {
+            throw new java.io.IOException("Refusing to create external folders for a file outside the workspace");
+        }
+        String relative = canonicalWorkspace.toURI().relativize(canonicalFile.toURI()).getPath();
+        if (relative.isEmpty() || relative.startsWith("/") || relative.contains("../")) {
+            throw new java.io.IOException("Invalid workspace-relative file path");
+        }
         String[] parts = relative.split("/");
-        for (int i = 0; i < parts.length - 1; i++) parent = findOrCreateFolder(tree, parent, parts[i]);
+        for (int i = 0; i < parts.length - 1; i++) {
+            if (parts[i].isEmpty() || parts[i].equals(".") || parts[i].equals("..")) {
+                throw new java.io.IOException("Invalid workspace folder name");
+            }
+            parent = findOrCreateFolder(tree, parent, parts[i]);
+        }
         String filename = parts[parts.length - 1];
         Uri target = null;
         Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getDocumentId(parent));
@@ -995,18 +1009,12 @@ public class MainActivity extends Activity {
         }
         displayName = displayName.replace('/', '_').replace('\\', '_').replace(':', '_').replace('*', '_').replace('?', '_').replace('"', '_').replace('<', '_').replace('>', '_').replace('|', '_');
         if (!displayName.contains(".")) displayName += ".txt";
-        File target = new File(workspace, displayName).getCanonicalFile();
-        String rootPath = workspace.getCanonicalPath() + File.separator;
+        File canonicalWorkspace = workspace.getCanonicalFile();
+        File target = new File(canonicalWorkspace, displayName).getCanonicalFile();
+        String rootPath = canonicalWorkspace.getPath() + File.separator;
         if (!target.getPath().startsWith(rootPath)) throw new IllegalArgumentException("Invalid file name");
-        if (target.exists()) {
-            String name = displayName;
-            int dot = name.lastIndexOf('.');
-            String base = dot > 0 ? name.substring(0, dot) : name;
-            String ext = dot > 0 ? name.substring(dot) : ".txt";
-            int index = 2;
-            do { target = new File(workspace, base + " (" + index++ + ")" + ext); }
-            while (target.exists());
-        }
+        // Re-opening an existing source updates its single workspace copy instead of
+        // creating new.kt (2), new.kt (3), etc. on every import.
         writeText(target, readUri(uri));
         currentUri = null;
         openWorkspaceFile(target);
