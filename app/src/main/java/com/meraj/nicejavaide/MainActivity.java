@@ -849,6 +849,9 @@ public class MainActivity extends Activity {
 
     private String getCurrentExtension() {
         String name = currentFile == null ? "" : currentFile.getName().toLowerCase(java.util.Locale.ROOT);
+        // Recover Kotlin files accidentally saved by older editor flows as *.kt.java/*.kts.java.
+        if (name.endsWith(".kt.java")) return "kt";
+        if (name.endsWith(".kts.java")) return "kts";
         int dot = name.lastIndexOf('.');
         return dot < 0 ? "" : name.substring(dot + 1);
     }
@@ -1722,14 +1725,33 @@ public class MainActivity extends Activity {
         }
     }
 
+    private File findKotlinCompilerHome(File folder) {
+        if (folder == null || !folder.isDirectory()) return null;
+        File lib = new File(folder, "lib");
+        File compiler = new File(lib, "kotlin-compiler.jar");
+        File stdlib = new File(lib, "kotlin-stdlib.jar");
+        if (compiler.isFile() && compiler.length() > 100_000L
+                && stdlib.isFile() && stdlib.length() > 100_000L) return folder;
+        File[] children = folder.listFiles();
+        if (children != null) {
+            for (File child : children) {
+                if (child.isDirectory()) {
+                    File found = findKotlinCompilerHome(child);
+                    if (found != null) return found;
+                }
+            }
+        }
+        return null;
+    }
+
     private File getKotlinCompilerHome() {
-        return new File(getFilesDir(), "kotlin-compiler/kotlinc");
+        File root = new File(getFilesDir(), "kotlin-compiler");
+        File found = findKotlinCompilerHome(root);
+        return found != null ? found : new File(root, "kotlinc");
     }
 
     private boolean isKotlinCompilerInstalled() {
-        File home = getKotlinCompilerHome();
-        return new File(home, "lib/kotlin-compiler.jar").isFile()
-                && new File(home, "lib/kotlin-stdlib.jar").isFile();
+        return findKotlinCompilerHome(new File(getFilesDir(), "kotlin-compiler")) != null;
     }
 
     private File ensureKotlinCompilerInstalled() throws Exception {
@@ -1772,11 +1794,14 @@ public class MainActivity extends Activity {
             deleteTree(staging);
             throw e;
         }
-        File stagedHome = new File(staging, "kotlinc");
-        if (!new File(stagedHome, "lib/kotlin-compiler.jar").isFile()
-                || !new File(stagedHome, "lib/kotlin-stdlib.jar").isFile()) {
+        File stagedHome = findKotlinCompilerHome(staging);
+        if (stagedHome == null) {
+            java.util.ArrayList<String> discovered = new java.util.ArrayList<>();
+            collectFilesByExtension(staging, discovered, ".jar");
             deleteTree(staging);
-            throw new IllegalStateException("The bundled Kotlin compiler archive is incomplete.");
+            throw new IllegalStateException("The bundled Kotlin compiler archive is incomplete. " +
+                    "Expected non-empty kotlinc/lib/kotlin-compiler.jar and kotlinc/lib/kotlin-stdlib.jar " +
+                    "at any archive root; discovered JARs: " + discovered);
         }
         deleteTree(destination);
         if (!staging.renameTo(destination)) {
@@ -1873,8 +1898,10 @@ public class MainActivity extends Activity {
                             .compile("(?m)^\\s*package\\s+([A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)*)")
                             .matcher(sourceText);
                     String packageName = packageMatcher.find() ? packageMatcher.group(1) : "";
-                    String fileName = currentFile.getName();
-                    String className = fileName.substring(0, fileName.length() - 3) + "Kt";
+                    String fileName = currentFile.getName().toLowerCase(java.util.Locale.ROOT);
+                    String className;
+                    if (fileName.endsWith(".kt.java")) className = currentFile.getName().substring(0, currentFile.getName().length() - 8) + "Kt";
+                    else className = currentFile.getName().substring(0, currentFile.getName().length() - 3) + "Kt";
                     String mainClass = packageName.isEmpty() ? className : packageName + "." + className;
                     setIdeStatus("[RUN] Starting Kotlin program • " + mainClass);
                     String output = runJdkCommand(new File(jdkHome, "bin/java"), 60,
@@ -1914,7 +1941,8 @@ public class MainActivity extends Activity {
             if (children == null) return;
             for (File child : children) {
                 if (child.isDirectory()) collectKotlinFiles(child, output);
-                else if (child.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".kt")) {
+                else if (child.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".kt")
+                        || child.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".kt.java")) {
                     File canonicalChild = child.getCanonicalFile();
                     if (canonicalChild.getPath().startsWith(rootPath)) output.add(canonicalChild);
                 }
@@ -1968,6 +1996,10 @@ public class MainActivity extends Activity {
     }
 
     private void runCurrentProject() {
+        if ("kt".equals(getCurrentExtension()) || "kts".equals(getCurrentExtension())) {
+            runKotlinProject();
+            return;
+        }
         if (!"java".equals(getCurrentExtension())) {
             String ext = getCurrentExtension();
             if ("kt".equals(ext) || "kts".equals(ext)) { runKotlinProject(); return; }
