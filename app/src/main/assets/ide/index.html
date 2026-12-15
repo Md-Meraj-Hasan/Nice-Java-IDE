@@ -217,9 +217,32 @@ body.dark .ribbon .tools-menu-btn,body.dark .group .tools-menu-btn{background:#1
  document.querySelectorAll('[data-move]').forEach(function(b){b.addEventListener('pointerdown',function(e){if(document.body.classList.contains('codemirror-ready')||!source)return;e.preventDefault();source.focus();var p=source.selectionStart,d=b.dataset.move,pos=p;if(d==='left')pos=Math.max(0,p-1);if(d==='right')pos=Math.min(source.value.length,p+1);if(d==='up'||d==='down'){var line=source.value.slice(0,p).split('\\n'),col=line[line.length-1].length,target=line.length+(d==='down'?1:-1);var all=source.value.split('\\n'),idx=Math.max(0,Math.min(all.length-1,target-1)),offset=0;for(var q=0;q<idx;q++)offset+=all[q].length+1;pos=offset+Math.min(col,(all[idx]||'').length)}source.setSelectionRange(pos,pos)})});
  setTimeout(function(){
   if(!document.body.classList.contains('codemirror-ready')&&source){
+   var cm=window.CodeMirror;
+   if(cm&&typeof cm.fromTextArea==='function'){
+    try{
+     // Recovery path for WebViews where the bundled CodeMirror library loads
+     // but the full IDE enhancement script fails before creating the editor.
+     if(!cm.modes.nicejava)cm.defineMode('nicejava',function(){return{token:function(st){if(st.eatSpace())return null;if(st.match('//')){st.skipToEnd();return 'comment'}if(st.match(/^"(?:[^"\\\\]|\\\\.)*"/))return 'string';if(st.match(/^(?:public|private|protected|static|final|class|interface|enum|void|int|long|double|float|boolean|new|return|if|else|for|while|try|catch|throw|extends|implements)\\b/))return 'keyword';if(st.match(/^(?:true|false|null)\\b/))return 'atom';if(st.match(/^\\d+(?:\\.\\d+)?/))return 'number';st.next();return null}}});
+     if(!cm.modes.nicekotlin)cm.defineMode('nicekotlin',function(){return{token:function(st){if(st.eatSpace())return null;if(st.match('//')){st.skipToEnd();return 'comment'}if(st.match(/^"(?:[^"\\\\]|\\\\.)*"/))return 'string';if(st.match(/^(?:package|import|class|object|interface|fun|val|var|if|else|when|for|while|return|break|continue|try|catch|throw|is|in|as|override|public|private|protected|internal|data|sealed|suspend|inline|const|lateinit)\\b/))return 'keyword';if(st.match(/^(?:true|false|null)\\b/))return 'atom';if(st.match(/^\\d+(?:\\.\\d+)?/))return 'number';st.next();return null}}});
+     if(!source.value&&window.NativeIDE&&NativeIDE.initialCode)source.value=NativeIDE.initialCode();
+     var filename='Main.java';try{if(window.NativeIDE&&NativeIDE.fileName)filename=NativeIDE.fileName()||filename}catch(_){}
+     var ext=filename.toLowerCase().split('.').pop(),mode=ext==='kt'||ext==='kts'?'nicekotlin':ext==='java'?'nicejava':'text/plain';
+     var recovered=cm.fromTextArea(source,{mode:mode,theme:'default',lineNumbers:true,indentUnit:4,tabSize:4,viewportMargin:30});
+     window.editorInstance=recovered;window.__niceIdeRecoveredEditor=true;
+     window.getEditorCode=function(){return recovered.getValue()};
+     window.setEditorCode=function(v){recovered.setValue(v==null?'':String(v));recovered.refresh();return recovered.getValue().length};
+     window.setFileName=function(v){var n=v||'Main.java',e=n.toLowerCase().split('.').pop();document.getElementById('fileName').textContent=n;document.getElementById('fileType').textContent=e==='kt'?'KOTLIN':e==='kts'?'KOTLIN SCRIPT':e.toUpperCase();recovered.setOption('mode',e==='kt'||e==='kts'?'nicekotlin':e==='java'?'nicejava':'text/plain');recovered.refresh()};
+     window.refreshEditorLayout=function(){recovered.setSize('100%','100%');recovered.refresh()};
+     recovered.on('change',function(){try{if(window.NativeIDE&&NativeIDE.changed)NativeIDE.changed(recovered.getValue())}catch(_){}});
+     document.body.classList.add('codemirror-ready');source.style.display='none';
+     window.setFileName(filename);window.refreshEditorLayout();
+     show('Ready • CodeMirror recovery active');
+     return;
+    }catch(recoveryError){window.__niceIdeRecoveryError=recoveryError.name+': '+recoveryError.message}
+   }
    source.style.display='block';source.style.visibility='visible';source.style.width='100%';source.style.height='100%';source.style.minHeight='100%';
    if(!source.value&&window.NativeIDE&&NativeIDE.initialCode)source.value=NativeIDE.initialCode();
-   var cm=window.CodeMirror;var detail=window.__niceIdeBootError||(!cm?'CodeMirror library missing':'editor initialization did not complete');show('CodeMirror startup failed • '+detail+' • phase='+(window.__niceIdeStartupPhase||'unknown'));try{console.error('[NiceIDE startup diagnostics]',JSON.stringify({phase:window.__niceIdeStartupPhase||'unknown',bootError:window.__niceIdeBootError||'',readyState:document.readyState,codeMirror:typeof cm,fromTextArea:!!(cm&&cm.fromTextArea),source:!!source,editorNode:!!document.querySelector('.CodeMirror')}))}catch(_){}
+   var detail=window.__niceIdeBootError||window.__niceIdeRecoveryError||(!cm?'CodeMirror library missing':'editor initialization did not complete');show('CodeMirror startup failed • '+detail+' • phase='+(window.__niceIdeStartupPhase||'unknown'));try{console.error('[NiceIDE startup diagnostics]',JSON.stringify({phase:window.__niceIdeStartupPhase||'unknown',bootError:window.__niceIdeBootError||'',recoveryError:window.__niceIdeRecoveryError||'',readyState:document.readyState,codeMirror:typeof cm,fromTextArea:!!(cm&&cm.fromTextArea),source:!!source,editorNode:!!document.querySelector('.CodeMirror')}))}catch(_){}
   }
  },8000);
 })();</script><script>
