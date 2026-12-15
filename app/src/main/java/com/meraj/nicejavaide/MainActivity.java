@@ -1796,12 +1796,10 @@ public class MainActivity extends Activity {
         }
         File stagedHome = findKotlinCompilerHome(staging);
         if (stagedHome == null) {
-            java.util.ArrayList<String> discovered = new java.util.ArrayList<>();
-            collectFilesByExtension(staging, discovered, ".jar");
             deleteTree(staging);
             throw new IllegalStateException("The bundled Kotlin compiler archive is incomplete. " +
                     "Expected non-empty kotlinc/lib/kotlin-compiler.jar and kotlinc/lib/kotlin-stdlib.jar " +
-                    "at any archive root; discovered JARs: " + discovered);
+                    "at any archive root. The ZIP may be truncated or may not contain the command-line compiler.");
         }
         deleteTree(destination);
         if (!staging.renameTo(destination)) {
