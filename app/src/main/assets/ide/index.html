@@ -154,6 +154,11 @@ body.dark .ribbon .tools-menu-btn,body.dark .group .tools-menu-btn{background:#1
 (function(){
  var el=document.getElementById('status'), source=document.getElementById('source');
  function show(m){if(el)el.textContent=m;try{console.error('[NiceIDE startup]',m)}catch(_){}}
+ // Plain-text fallback API remains usable even when CodeMirror cannot initialize.
+ window.__niceIdeStartupPhase='bootstrap-ready';
+ window.getEditorCode=function(){try{return window.editorInstance?window.editorInstance.getValue():(source?source.value:'')}catch(e){return source?source.value:''}};
+ window.setEditorCode=function(value){var v=value==null?'':String(value);if(source)source.value=v;if(window.editorInstance){window.editorInstance.setValue(v);if(window.refreshEditorLayout)window.refreshEditorLayout();else window.editorInstance.refresh();}return v.length;};
+ window.setFileName=function(value){var name=value||'Main.java',label=document.getElementById('fileName'),type=document.getElementById('fileType');if(label)label.textContent=name;if(type){var ext=name.toLowerCase().split('.').pop();type.textContent=({kt:'KOTLIN',kts:'KOTLIN SCRIPT',java:'JAVA',html:'HTML',htm:'HTML',css:'CSS',js:'JAVASCRIPT',txt:'TEXT',md:'TEXT'})[ext]||ext.toUpperCase();}return name;};
  if(el)el.textContent='Loading editor…';
  window.addEventListener('error',function(e){if(e&&e.message){window.__niceIdeBootError=e.message+' (line '+(e.lineno||'?')+')';show('JavaScript startup error: '+window.__niceIdeBootError)}});
  window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;show('JavaScript promise error: '+(r&&r.message?r.message:String(r||'unknown')))});
@@ -214,7 +219,7 @@ body.dark .ribbon .tools-menu-btn,body.dark .group .tools-menu-btn{background:#1
   if(!document.body.classList.contains('codemirror-ready')&&source){
    source.style.display='block';source.style.visibility='visible';source.style.width='100%';source.style.height='100%';source.style.minHeight='100%';
    if(!source.value&&window.NativeIDE&&NativeIDE.initialCode)source.value=NativeIDE.initialCode();
-   var cm=window.CodeMirror;var detail=window.__niceIdeBootError||(!cm?'CodeMirror library missing':'editor initialization did not complete');show('CodeMirror startup failed • '+detail);try{console.error('[NiceIDE startup diagnostics]',JSON.stringify({readyState:document.readyState,codeMirror:typeof cm,fromTextArea:!!(cm&&cm.fromTextArea),source:!!source,editorNode:!!document.querySelector('.CodeMirror')}))}catch(_){}
+   var cm=window.CodeMirror;var detail=window.__niceIdeBootError||(!cm?'CodeMirror library missing':'editor initialization did not complete');show('CodeMirror startup failed • '+detail+' • phase='+(window.__niceIdeStartupPhase||'unknown'));try{console.error('[NiceIDE startup diagnostics]',JSON.stringify({phase:window.__niceIdeStartupPhase||'unknown',bootError:window.__niceIdeBootError||'',readyState:document.readyState,codeMirror:typeof cm,fromTextArea:!!(cm&&cm.fromTextArea),source:!!source,editorNode:!!document.querySelector('.CodeMirror')}))}catch(_){}
   }
  },8000);
 })();</script><script>
@@ -224,7 +229,8 @@ body.dark .ribbon .tools-menu-btn,body.dark .group .tools-menu-btn{background:#1
 (function(){
  try{var savedTheme=localStorage.getItem('nicejava-theme');if(savedTheme==='dark'){document.body.classList.add('dark');document.body.classList.remove('light');var tb=document.getElementById('themeBtn');if(tb)tb.textContent='☾'}}catch(e){}
  const status=document.getElementById('status'), source=document.getElementById('source');
- function report(s){status.textContent=s}
+ function report(s){if(status)status.textContent=s}
+ window.__niceIdeStartupPhase='main-script-entered';
  window.setIdeStatus=function(s){report(s)}
  function nativeCall(method){try{if(!window.NativeIDE||typeof window.NativeIDE[method]!=='function'){report('Android bridge unavailable • reload app');return false}window.NativeIDE[method]();return true}catch(e){report('Action error: '+e.message);return false}}
  // Declare editor before any handler so CodeMirror load failure cannot leave it in TDZ.
@@ -233,7 +239,8 @@ body.dark .ribbon .tools-menu-btn,body.dark .group .tools-menu-btn{background:#1
  // A missing/broken editor must never disable Run, Tools, File or menu actions.
  // Native toolbar actions are wired by the pre-editor bootstrap above.
   window.addEventListener('error',function(e){report('JS error: '+(e.message||'unknown'))});
- if(!window.CodeMirror){report('Editor library failed to load');return}
+ if(!window.CodeMirror){window.__niceIdeStartupPhase='missing-codemirror-global';report('Editor library failed to load • bundled CodeMirror global is missing');return}
+ window.__niceIdeStartupPhase='registering-language-modes';
  CodeMirror.defineMode('nicejava',function(){return{startState:function(){return{comment:false,str:null}},token:function(s,st){if(s.eatSpace())return null;if(st.comment){if(s.skipTo('*/')){s.match('*/');st.comment=false}else s.skipToEnd();return 'comment'}if(st.str){while(!s.eol()){let c=s.next();if(c===st.str){st.str=null;break}if(c==='\\')s.next()}return 'string'}if(s.match('//')){s.skipToEnd();return 'comment'}if(s.match('/*')){st.comment=true;return 'comment'}if(s.match(/^"(?:[^"\\]|\\.)*"|^\x27(?:[^\x27\\]|\\.)*\x27/))return 'string';if(s.match(/^(?:package|import|public|private|protected|static|final|class|interface|enum|extends|implements|void|int|long|double|float|boolean|char|byte|short|new|return|if|else|for|while|do|switch|case|break|continue|try|catch|finally|throw|throws|this|super|var|record)\b/))return 'keyword';if(s.match(/^(?:true|false|null)\b/))return 'atom';if(s.match(/^\d+(?:\.\d+)?[fFdDlL]?/))return 'number';if(s.match(/^[A-Z][\w$]*/))return 'type';if(s.match(/^[A-Za-z_$][\w$]*(?=\s*\()/))return 'def';s.next();return null}}});
  CodeMirror.defineMode('nicekotlin',function(){return{startState:function(){return{block:false}},token:function(s,st){
   if(s.eatSpace())return null;
@@ -255,7 +262,9 @@ body.dark .ribbon .tools-menu-btn,body.dark .group .tools-menu-btn{background:#1
  CodeMirror.defineMode('nicexml',function(){return{startState:function(){return{comment:false,tag:false}},token:function(s,st){if(s.eatSpace())return null;if(st.comment){if(s.skipTo('-->')){s.match('-->');st.comment=false}else s.skipToEnd();return 'comment'}if(s.match('<!--')){st.comment=true;return 'comment'}if(s.match(/^<\?[^>]*\?>/))return 'meta';if(s.match(/^<![^>]*>/))return 'meta';if(s.match(/^<\/?[A-Za-z_:][\w:.-]*/)){st.tag=true;return 'tag'}if(st.tag&&s.match(/^\/?\s*>/)){st.tag=false;return 'tag'}if(st.tag&&s.match(/^[A-Za-z_:][\w:.-]*(?=\s*=)/))return 'attribute';if(s.match(/^"(?:[^"\\]|\\.)*"|^'(?:[^'\\]|\\.)*'/))return 'string';s.next();return null}}});
  CodeMirror.defineMode('nicepython',function(){return{startState:function(){return{block:false}},token:function(s,st){if(s.eatSpace())return null;if(st.block){if(s.skipTo(st.block)){s.match(st.block);st.block=false}else s.skipToEnd();return 'string'}if(s.match(/^#.*$/))return 'comment';if(s.match(/^('{3}|"{3})/)){st.block=s.current();return 'string'}if(s.match(/^'(?:[^'\\]|\\.)*'|^"(?:[^"\\]|\\.)*"/))return 'string';if(s.match(/^(?:False|None|True|and|as|assert|async|await|break|class|continue|def|del|elif|else|except|finally|for|from|global|if|import|in|is|lambda|nonlocal|not|or|pass|raise|return|try|while|with|yield)\b/))return 'keyword';if(s.match(/^\d+(?:\.\d+)?/))return 'number';if(s.match(/^[A-Z][A-Za-z0-9_]*/))return 'type';if(s.match(/^[A-Za-z_][A-Za-z0-9_]*(?=\s*\()/))return 'def';s.next();return null}}});
  try{
+  window.__niceIdeStartupPhase='creating-codemirror-instance';
   editor=CodeMirror.fromTextArea(source,{mode:'nicejava',theme:'default',lineNumbers:true,indentUnit:4,tabSize:4,indentWithTabs:false,lineWrapping:false,viewportMargin:30});
+  window.__niceIdeStartupPhase='codemirror-instance-created';
   document.body.classList.add('codemirror-ready');
   source.style.display='none';
   let initial='public class Main {\n    public static void main(String[] args) {\n        System.out.println("Hello from Nice Java IDE!");\n    }\n}\n';
@@ -269,7 +278,7 @@ body.dark .ribbon .tools-menu-btn,body.dark .group .tools-menu-btn{background:#1
   window.addEventListener('resize',refreshEditorLayout);
   window.addEventListener('orientationchange',()=>setTimeout(refreshEditorLayout,120));
   if(window.NativeIDE&&typeof NativeIDE.fileName==='function')document.getElementById('fileName').textContent=NativeIDE.fileName()||'Main.java';
- }catch(e){report('Editor startup error: '+e.message);return}
+ }catch(e){window.__niceIdeStartupPhase='codemirror-create-exception';window.__niceIdeBootError=e&&e.name?e.name+': '+e.message:String(e);report('Editor startup error: '+window.__niceIdeBootError);return}
  function sync(){try{if(window.NativeIDE&&typeof NativeIDE.changed==='function')NativeIDE.changed(editor.getValue())}catch(e){report('Sync error: '+e.message)}}
  window.editorInstance=editor;
  window.getEditorCode=function(){return editor.getValue()};
