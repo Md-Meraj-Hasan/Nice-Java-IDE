@@ -344,12 +344,12 @@ public class MainActivity extends Activity {
         String safe = org.json.JSONObject.quote(expected);
         String safeName = org.json.JSONObject.quote(currentFile == null ? "Main.java" : currentFile.getName());
         String script = "(function(){try{" +
-                "if(!window.editorInstance||typeof window.setEditorCode!=='function'||typeof window.setFileName!=='function')return 'WAIT';" +
+                "if(typeof window.setEditorCode!=='function'||typeof window.setFileName!=='function')return 'WAIT';" +
                 "window.setFileName(" + safeName + ");" +
                 "window.setEditorCode(" + safe + ");" +
-                "if(window.refreshEditorLayout)window.refreshEditorLayout();else window.editorInstance.refresh();" +
-                "var actual=window.editorInstance.getValue();" +
-                "return actual===" + safe + "?'READY:'+actual.length:'MISMATCH:'+actual.length;" +
+                "if(window.editorInstance){if(window.refreshEditorLayout)window.refreshEditorLayout();else window.editorInstance.refresh();}" +
+                "var actual=window.editorInstance?window.editorInstance.getValue():(document.getElementById('source')?document.getElementById('source').value:null);" +
+                "return actual===" + safe + "?'READY:'+actual.length:'MISMATCH:'+(actual===null?'missing':actual.length);" +
                 "}catch(e){return 'ERROR:'+e.message}})()";
         ideWebView.evaluateJavascript(script, result -> {
             String ready = result == null ? "" : result.replace("\\", "");
